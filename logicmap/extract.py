@@ -11,6 +11,8 @@ import time
 import jsonschema
 import pymupdf
 
+from .parsing import pdf_pages
+
 
 SCHEMA = Path(__file__).with_name("extraction.schema.json").resolve()
 TIMEOUT_SECONDS = 300
@@ -26,12 +28,7 @@ claim it supports. Do not invent evidence. Return only the specified JSON.
 
 def read_pdf(path: Path) -> str:
     with pymupdf.open(path) as document:
-        if not document.is_pdf or document.needs_pass:
-            raise ValueError("Supply an unencrypted PDF.")
-        text = "\n".join(page.get_text() for page in document)
-    if not text.strip():
-        raise ValueError("PDF has no selectable text.")
-    return text
+        return "\n".join(pdf_pages(document))
 
 
 def extract(text: str) -> dict:

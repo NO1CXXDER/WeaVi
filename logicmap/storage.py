@@ -1,16 +1,48 @@
+import logging
 import os
 import sqlite3
 from contextlib import closing
 from pathlib import Path
+from uuid import UUID, uuid4
 
 
 def data_directory() -> Path:
     return Path(os.environ.get("LOGICMAP_DATA_DIR", "/data"))
 
 
+def _connect(directory: Path, *, initialize: bool = False) -> sqlite3.Connection:
+    database = (directory / "logicmap.sqlite3").resolve().as_uri()
+    mode = "rwc" if initialize else "rw"
+    connection = sqlite3.connect(f"{database}?mode={mode}", uri=True)
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys = ON")
+    return connection
+
+
+def _recover_uploads(connection: sqlite3.Connection, uploads: Path) -> None:
+    # A pending hard link identifies files owned by an interrupted registration.
+    # The same SQLite writer lock guards both registration and startup recovery.
+    for pending in uploads.glob(".*.pending"):
+        name = pending.name[1:-len(".pending")]
+        try:
+            if str(UUID(name)) != name:
+                continue
+        except ValueError:
+            continue
+        final = uploads / name
+        registered = connection.execute(
+            "SELECT 1 FROM documents WHERE stored_path = ?", (f"uploads/{name}",)
+        ).fetchone()
+        if registered is None and final.exists() and pending.samefile(final):
+            final.unlink()
+        pending.unlink(missing_ok=True)
+
+
 def initialize_storage(directory: Path) -> None:
-    (directory / "uploads").mkdir(parents=True, exist_ok=True)
-    with closing(sqlite3.connect(directory / "logicmap.sqlite3")) as connection:
+    uploads = directory / "uploads"
+    uploads.mkdir(parents=True, exist_ok=True)
+    with closing(_connect(directory, initialize=True)) as connection, connection:
+        connection.execute("BEGIN IMMEDIATE")
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS documents (
@@ -22,15 +54,102 @@ def initialize_storage(directory: Path) -> None:
             )
             """
         )
-        connection.commit()
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS jobs (
+                id TEXT PRIMARY KEY NOT NULL,
+                document_id TEXT NOT NULL UNIQUE REFERENCES documents(id),
+                state TEXT NOT NULL CHECK (state IN ('uploaded', 'parsing', 'extracting', 'done', 'failed')),
+                error TEXT,
+                attempts INTEGER NOT NULL CHECK (attempts >= 0)
+            )
+            """
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS document_pages (
+                document_id TEXT NOT NULL REFERENCES documents(id),
+                page_number INTEGER NOT NULL CHECK (page_number >= 1),
+                text TEXT NOT NULL,
+                PRIMARY KEY (document_id, page_number)
+            )
+            """
+        )
+        _recover_uploads(connection, uploads)
 
 
 def check_storage(directory: Path) -> None:
     if not (directory / "uploads").is_dir():
         raise FileNotFoundError("Missing uploads directory")
-    database = (directory / "logicmap.sqlite3").resolve()
-    with closing(sqlite3.connect(database.as_uri() + "?mode=rw", uri=True)) as connection:
+    with closing(_connect(directory)) as connection:
         connection.execute("SELECT id, title, type, stored_path, created_at FROM documents LIMIT 1")
+        connection.execute("SELECT id, document_id, state, error, attempts FROM jobs LIMIT 1")
+        connection.execute("SELECT document_id, page_number, text FROM document_pages LIMIT 1")
+
+
+def register_upload(
+    directory: Path, title: str, kind: str, content: bytes, pages: list[str], error: str | None
+) -> dict[str, str]:
+    document_id, job_id = str(uuid4()), str(uuid4())
+    relative_path = f"uploads/{document_id}"
+    final = directory / relative_path
+    pending = final.with_name(f".{document_id}.pending")
+    state, attempts = ("uploaded", 0) if error is None else ("failed", 1)
+
+    with closing(_connect(directory)) as connection, connection:
+        connection.execute("BEGIN IMMEDIATE")
+        connection.execute(
+            "INSERT INTO documents (id, title, type, stored_path) VALUES (?, ?, ?, ?)",
+            (document_id, title, kind, relative_path),
+        )
+        connection.executemany(
+            "INSERT INTO document_pages (document_id, page_number, text) VALUES (?, ?, ?)",
+            ((document_id, number, text) for number, text in enumerate(pages, start=1)),
+        )
+        connection.execute(
+            "INSERT INTO jobs (id, document_id, state, error, attempts) VALUES (?, ?, ?, ?, ?)",
+            (job_id, document_id, state, error, attempts),
+        )
+        with pending.open("xb") as stream:
+            try:
+                stream.write(content)
+                stream.flush()
+                os.fsync(stream.fileno())
+                final.hardlink_to(pending)
+                try:
+                    connection.commit()
+                except sqlite3.Error:
+                    final.unlink()
+                    raise
+            finally:
+                # If cleanup fails, startup can complete it under the writer lock.
+                try:
+                    pending.unlink(missing_ok=True)
+                except OSError:
+                    logging.getLogger(__name__).warning("Pending upload cleanup deferred", exc_info=True)
+
+    return {"documentId": document_id, "jobId": job_id}
+
+
+def list_documents(directory: Path) -> list[dict]:
+    with closing(_connect(directory)) as connection:
+        rows = connection.execute(
+            """
+            SELECT documents.id AS documentId, title, type, jobs.id AS jobId, state
+            FROM documents LEFT JOIN jobs ON jobs.document_id = documents.id
+            ORDER BY documents.created_at DESC, documents.rowid DESC
+            """
+        )
+        return [dict(row) for row in rows]
+
+
+def get_job(directory: Path, job_id: str) -> dict | None:
+    with closing(_connect(directory)) as connection:
+        row = connection.execute(
+            "SELECT id AS jobId, document_id AS documentId, state, error, attempts FROM jobs WHERE id = ?",
+            (job_id,),
+        ).fetchone()
+        return dict(row) if row else None
 
 
 if __name__ == "__main__":

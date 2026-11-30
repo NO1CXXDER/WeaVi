@@ -35,10 +35,44 @@ worker 사용자가 마운트된 PDF를 읽을 수 있어야 한다. 종료 코�
 
 ```sh
 python -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pip install -r requirements-dev.txt
 codex login status
 .venv/bin/python -m logicmap.extract paper.pdf > graph.json
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
 시연용 공개 논문은 PaSa를 사용했다. 1쪽 초록에 있는 RealScholarQuery 검색 성능 주장과 recall@20, recall@50의 개선 수치(각각 37.78%, 39.90%)를 추출 결과와 대조할 수 있다. [PaSa 논문](https://arxiv.org/abs/2501.10120)
+
+## 2단계 문서 업로드와 작업 조회
+
+한 번에 PDF, Markdown(`.md`), 텍스트(`.txt`) 파일 한 개를 최대 20 MiB까지 받는다. Markdown과 텍스트는 UTF-8로 저장하며 BOM도 인식한다. 원본 파일은 `/data/uploads/<documentId>`에 보관하고, SQLite에는 메타데이터와 페이지별 본문을 저장한다.
+
+문서 API에는 로컬 Bearer 토큰이 필요하다. 최초 설정 때 저장소 루트에서 아래 명령으로 Git이 무시하는 `.env`를 만든다. 기존 `.env`가 있으면 그 파일의 `LOGICMAP_API_TOKEN` 항목을 사용한다.
+
+```sh
+(umask 077; set -C; python -c 'import secrets; print("LOGICMAP_API_TOKEN=" + secrets.token_urlsafe(32))' > .env)
+docker compose up -d --build --wait api
+```
+
+아래 예시는 `.env`에 위 명령으로 만든 토큰이 있는 경우다. `paper.pdf`를 실제 파일 경로로 바꾼다.
+
+```sh
+. ./.env
+curl --fail-with-body -H "Authorization: Bearer $LOGICMAP_API_TOKEN" \
+  -F 'file=@paper.pdf' http://127.0.0.1:8765/api/documents
+```
+
+등록되면 HTTP 201과 `{"documentId":"…","jobId":"…"}`를 받는다. 아래 두 번째 명령의 `JOB_ID`에 응답의 `jobId` 값을 넣는다.
+
+```sh
+curl -fsS -H "Authorization: Bearer $LOGICMAP_API_TOKEN" http://127.0.0.1:8765/api/documents
+curl -fsS -H "Authorization: Bearer $LOGICMAP_API_TOKEN" http://127.0.0.1:8765/api/jobs/JOB_ID
+```
+
+| 입력 | 결과 |
+| --- | --- |
+| 본문이 있는 PDF·md·txt | 작업 상태가 `uploaded`가 된다. 원본과 본문을 저장했고 논리 추출을 기다리는 상태다. |
+| 암호화·스캔·파싱 불가 PDF | 작업 상태가 `failed`가 된다. 작업 조회의 `error`에서 이유를 확인할 수 있다. |
+| 빈 파일, 잘못된 파일 형식, 용량 초과 | HTTP 4xx로 거부한다. 문서와 작업이 생성되지 않는다. |
+
+문서 목록은 각 문서의 이름, 형식, 문서 ID, 작업 ID와 상태를 반환한다. 1단계에서 만든 문서는 작업 기록이 없어 `jobId`와 `state`가 `null`이다. 작업 조회에서는 `error`와 `attempts`도 볼 수 있다.

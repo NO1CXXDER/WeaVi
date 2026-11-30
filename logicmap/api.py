@@ -1,16 +1,34 @@
+import asyncio
+import os
+import secrets
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Annotated, BinaryIO
 
-from fastapi import FastAPI, HTTPException
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from python_multipart.exceptions import MultipartParseError
+from starlette.datastructures import UploadFile
+from starlette.formparsers import MultiPartException, MultiPartParser
 
-from .storage import check_storage, data_directory, initialize_storage
+from .parsing import InvalidUpload, ParseFailure, parse_upload
+from .storage import check_storage, data_directory, get_job, initialize_storage, list_documents, register_upload
+
+
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+MULTIPART_OVERHEAD_BYTES = 64 * 1024
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.data_dir = data_directory()
     initialize_storage(app.state.data_dir)
-    yield
+    # PyMuPDF requires serial access. Keep parsing off the HTTP event loop.
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        app.state.upload_executor = executor
+        yield
 
 
 app = FastAPI(title="LogicMap", lifespan=lifespan)
@@ -23,3 +41,83 @@ def health() -> dict[str, str]:
     except (OSError, sqlite3.Error) as error:
         raise HTTPException(status_code=503, detail="Storage unavailable") from error
     return {"status": "ready"}
+
+
+def require_token(credentials: Annotated[HTTPAuthorizationCredentials | None,
+                                          Depends(HTTPBearer(auto_error=False))]) -> None:
+    token = os.environ.get("LOGICMAP_API_TOKEN")
+    if not token:
+        raise HTTPException(503, "Set LOGICMAP_API_TOKEN to enable the document API.")
+    if credentials is None or not secrets.compare_digest(credentials.credentials.encode(), token.encode()):
+        raise HTTPException(401, "Invalid local token.", headers={"WWW-Authenticate": "Bearer"})
+
+
+api = APIRouter(prefix="/api", dependencies=[Depends(require_token)])
+
+
+def save_upload(directory: Path, filename: str, stream: BinaryIO) -> dict:
+    title = filename.replace("\\", "/").rsplit("/", 1)[-1]
+    kind = Path(title).suffix.lower().lstrip(".")
+    if kind not in {"pdf", "md", "txt"}:
+        raise HTTPException(415, "Expected a .pdf, .md or .txt file.")
+    content = stream.read(MAX_UPLOAD_BYTES + 1)
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "File exceeds the upload limit.")
+    try:
+        pages = parse_upload(kind, content)
+    except InvalidUpload as error:
+        raise HTTPException(422, str(error)) from error
+    except ParseFailure as error:
+        return register_upload(directory, title, kind, content, [], str(error))
+    return register_upload(directory, title, kind, content, pages, None)
+
+
+@api.post("/documents", status_code=201, openapi_extra={"requestBody": {
+    "required": True, "content": {"multipart/form-data": {"schema": {
+        "type": "object", "required": ["file"],
+        "properties": {"file": {"type": "string", "format": "binary"}},
+    }}},
+}})
+async def upload_document(request: Request) -> dict:
+    media_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if media_type != "multipart/form-data":
+        raise HTTPException(415, "Expected a multipart/form-data upload.")
+
+    async def bounded_body():
+        received = 0
+        async for chunk in request.stream():
+            received += len(chunk)
+            if received > MAX_UPLOAD_BYTES + MULTIPART_OVERHEAD_BYTES:
+                raise HTTPException(413, "Request exceeds the upload limit.")
+            yield chunk
+
+    try:
+        form = await MultiPartParser(request.headers, bounded_body(), max_files=1, max_fields=0).parse()
+    except (MultiPartException, MultipartParseError, ValueError) as error:
+        raise HTTPException(400, "Invalid multipart upload.") from error
+    try:
+        upload = form.get("file")
+        if not isinstance(upload, UploadFile) or not upload.filename:
+            raise HTTPException(422, "Supply a file in the 'file' field.")
+        return await asyncio.get_running_loop().run_in_executor(
+            request.app.state.upload_executor, save_upload,
+            request.app.state.data_dir, upload.filename, upload.file,
+        )
+    finally:
+        await form.close()
+
+
+@api.get("/documents")
+def documents(request: Request) -> list[dict]:
+    return list_documents(request.app.state.data_dir)
+
+
+@api.get("/jobs/{job_id}")
+def job(request: Request, job_id: str) -> dict:
+    result = get_job(request.app.state.data_dir, job_id)
+    if result is None:
+        raise HTTPException(404, "Unknown job.")
+    return result
+
+
+app.include_router(api)
