@@ -10,14 +10,14 @@ docker compose up -d --build --wait api
 curl -fsS http://127.0.0.1:8765/healthz
 ```
 
-Codex Cloud처럼 패키지 다운로드에 호스트의 CA 번들이 필요한 환경은 아래처럼 빌드한다. CA 번들은 빌드할 때만 마운트된다.
+Codex Cloud에서 호스트 CA가 필요한 경우 아래 설정으로 빌드하고 실행한다. 같은 셸에서 이후 Compose 명령에도 적용된다. 빌드 시 CA를 임시 마운트하고, 실행 시 워커에는 읽기 전용으로 연결한다.
 
 ```sh
-docker build --secret id=build_ca,src=/etc/ssl/certs/ca-certificates.crt -t logicmap:local .
-docker compose up -d --no-build --wait api
+export COMPOSE_FILE=compose.yaml:compose.cloud.yaml
+docker compose up -d --build --wait api
 ```
 
-정상 응답은 `{"status":"ready"}`다. SQLite DB는 `/data/logicmap.sqlite3`, 업로드 원본 디렉터리는 `/data/uploads`다. API와 일회성 worker가 같은 볼륨 `logicmap_data`를 사용한다. `docker compose run --rm worker`는 같은 DB를 다시 초기화하며 기존 문서를 보존한다. 같은 Docker 호스트에서 `docker compose down` 후 `docker compose up -d --wait api`로 다시 시작한다. `down -v`는 데이터를 담은 볼륨도 삭제한다.
+정상 응답은 `{"status":"ready"}`다. SQLite DB는 `/data/logicmap.sqlite3`, 업로드 원본 디렉터리는 `/data/uploads`다. API와 추출 워커가 같은 볼륨 `logicmap_data`를 사용한다. 두 서비스는 시작할 때 기존 문서를 보존하며 DB 스키마를 초기화한다. 같은 Docker 호스트에서 `docker compose down` 후 `docker compose up -d --wait api`로 다시 시작한다. `down -v`는 데이터를 담은 볼륨도 삭제한다.
 
 ### PDF 한 편으로 실제 추출 확인
 
@@ -29,7 +29,7 @@ docker compose run --rm worker codex login status
 docker compose run --rm -T -v "$PWD/paper.pdf:/tmp/paper.pdf:ro" worker python -m logicmap.extract /tmp/paper.pdf > graph.json
 ```
 
-worker 사용자가 마운트된 PDF를 읽을 수 있어야 한다. 종료 코드 0이면 출력 파일에 스키마 검증을 통과한 그래프가 들어 있고, 표준 오류에는 노드 수·관계 수·소요 시간이 표시된다. 이 단계에서는 추출을 수동으로 실행한다.
+이 수동 검증은 자동 워커를 시작하기 전에 실행한다. worker 사용자가 마운트된 PDF를 읽을 수 있어야 한다. 종료 코드 0이면 출력 파일에 스키마 검증을 통과한 그래프가 들어 있고, 표준 오류에는 노드 수·관계 수·소요 시간이 표시된다.
 
 호스트에 로그인된 Codex CLI가 있다면 저장소 루트에서 아래와 같이 같은 입력과 스키마를 사용할 수 있다. Python 3.12와 Codex CLI 0.172 계열 기준이다.
 
@@ -78,3 +78,35 @@ curl -fsS -H "Authorization: Bearer $LOGICMAP_API_TOKEN" http://127.0.0.1:8765/a
 | 빈 파일, 잘못된 파일 형식, 용량 초과 | HTTP 4xx로 거부한다. 문서와 작업이 생성되지 않는다. |
 
 문서 목록은 각 문서의 이름, 형식, 문서 ID, 작업 ID와 상태를 반환한다. 1단계에서 만든 문서는 작업 기록이 없어 `jobId`와 `state`가 `null`이다. 작업 조회에서는 `error`와 `attempts`도 볼 수 있다.
+
+## 3단계 자동 추출과 재시도
+
+워커 로그인을 마친 뒤 저장소 루트에서 두 서비스를 시작한다. 2단계에서 이미 업로드한 문서도 대기열에서 순서대로 처리한다.
+
+```sh
+docker compose up -d --build --wait
+docker compose logs -f worker
+```
+
+1. 2단계 업로드 응답의 `jobId`로 작업 상태를 조회한다. 워커가 페이지별 본문을 읽고 추출을 시작하면 `extracting`, 저장까지 마치면 `done`이다. 파싱을 다시 해야 하는 경우에는 `parsing`부터 시작한다.
+2. `documentId`로 그래프를 조회한다. 노드마다 원본 페이지(1부터 시작), 페이지별 문자 위치 `charStart`·`charEnd`(끝 제외), 실제 원문 인용문이 있다. 문자 위치는 Python 문자열의 유니코드 코드 포인트 기준이다.
+3. 작업이 `failed`면 `error`에서 이유를 확인하고 같은 `jobId`로 재시도한다. 접수 시 HTTP 202가 반환된다. 워커가 다시 가져갈 때 `attempts`가 증가한다. 실행 중이거나 완료된 작업을 재시도하면 HTTP 409가 반환된다.
+
+```sh
+. ./.env
+curl -fsS -H "Authorization: Bearer $LOGICMAP_API_TOKEN" http://127.0.0.1:8765/api/documents/DOCUMENT_ID/graph
+curl --fail-with-body -X POST -H "Authorization: Bearer $LOGICMAP_API_TOKEN" http://127.0.0.1:8765/api/jobs/JOB_ID/retry
+```
+
+인용문은 페이지별로 공백·대소문자·줄바꿈 하이픈을 정규화해 찾는다. 정확히 일치하는 구간이 없으면 RapidFuzz로 유사 구간을 찾고, 인용문 전체와 해당 구간의 유사도가 90점 이상일 때 원문 좌표를 저장한다. 원문을 찾지 못한 노드와 그 노드에 연결된 관계는 제외한다. 검증된 노드가 하나도 없으면 작업이 실패한다. 재시도 결과와 완료 상태는 한 트랜잭션에서 교체하므로 저장 실패 시 직전 그래프를 계속 조회할 수 있다.
+
+워커 로그에는 후보 노드 수(`candidates`), 검증 통과 수(`verified`), 처리 시간(`elapsed_s`)이 남는다. 처리 중 워커가 종료되면 다음 시작 때 해당 작업에 실패 이유가 기록되고 같은 ID로 재시도할 수 있다.
+
+### 실제 논문 검증 결과 (2026-11-30)
+
+| 문서 | 쪽수 | 후보 → 원문 검증 통과 | 저장된 관계 | 처리 시간 |
+| --- | ---: | ---: | ---: | ---: |
+| PaSa | 15 | 9 → 9 | 6 | 63.43초 |
+| Meeson 외, 골절 간격과 골유합 연구 | 31 | 7 → 7 | 4 | 30.85초 |
+
+각 인용문을 원본 PDF의 페이지와 문자 범위로 다시 읽어 저장된 텍스트와 대조했다. PaSa의 재현율 비교는 8쪽 표 5, 두 번째 논문의 5주 유합 건수는 23쪽 표 1에서 확인했다. 시간은 워커가 작업을 가져간 순간부터 그래프 저장까지의 실측값이다.

@@ -75,6 +75,38 @@ def initialize_storage(directory: Path) -> None:
             )
             """
         )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS logic_nodes (
+                id TEXT PRIMARY KEY NOT NULL,
+                document_id TEXT NOT NULL,
+                kind TEXT NOT NULL CHECK (kind IN ('claim','evidence','method','assumption','limitation','definition')),
+                text TEXT NOT NULL,
+                level INTEGER NOT NULL CHECK (level BETWEEN 1 AND 3),
+                confidence REAL NOT NULL CHECK (confidence BETWEEN 0 AND 1),
+                status TEXT NOT NULL CHECK (status IN ('ai_extracted','user_confirmed','user_created')),
+                page_number INTEGER NOT NULL,
+                char_start INTEGER NOT NULL CHECK (char_start >= 0),
+                char_end INTEGER NOT NULL CHECK (char_end > char_start),
+                quote TEXT NOT NULL CHECK (length(quote) > 0),
+                FOREIGN KEY (document_id, page_number) REFERENCES document_pages(document_id, page_number),
+                UNIQUE (document_id, id)
+            )
+            """
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS logic_edges (
+                id TEXT PRIMARY KEY NOT NULL,
+                document_id TEXT NOT NULL,
+                from_id TEXT NOT NULL,
+                to_id TEXT NOT NULL,
+                relation TEXT NOT NULL CHECK (relation IN ('supports','contradicts','assumes','defines','cites')),
+                FOREIGN KEY (document_id, from_id) REFERENCES logic_nodes(document_id, id) ON DELETE CASCADE,
+                FOREIGN KEY (document_id, to_id) REFERENCES logic_nodes(document_id, id) ON DELETE CASCADE
+            )
+            """
+        )
         _recover_uploads(connection, uploads)
 
 

@@ -9,7 +9,7 @@ from unittest.mock import patch
 import pymupdf
 from fastapi.testclient import TestClient
 
-from logicmap import api
+from logicmap import api, worker
 
 
 AUTH = {"Authorization": "Bearer integration-test-token"}
@@ -124,6 +124,51 @@ class DocumentApiTests(unittest.TestCase):
                     self.assertEqual(response.status_code, 401, response.text)
         missing = self.client.get("/api/jobs/missing", headers=AUTH)
         self.assertEqual(missing.status_code, 404)
+
+    def test_retry_requeues_only_failed_jobs_and_keeps_ids(self):
+        ids = self.upload("scan.pdf", make_pdf(image_only=True), "application/pdf").json()
+        retry_url = f"/api/jobs/{ids['jobId']}/retry"
+        self.assertEqual(self.client.post(retry_url).status_code, 401)
+        result = self.client.post(retry_url, headers=AUTH)
+        self.assertEqual(result.status_code, 202, result.text)
+        queued = result.json()
+        self.assertEqual(queued["documentId"], ids["documentId"])
+        self.assertEqual(queued["jobId"], ids["jobId"])
+        self.assertEqual(queued["state"], "uploaded")
+        self.assertIsNone(queued["error"])
+        self.assertEqual(self.client.post(retry_url, headers=AUTH).status_code, 409)
+        self.assertEqual(self.client.post("/api/jobs/missing/retry", headers=AUTH).status_code, 404)
+
+    def test_failed_extraction_retry_publishes_verified_graph_under_original_ids(self):
+        text = "We observed a higher score."
+        ids = self.upload("result.txt", text.encode(), "text/plain").json()
+        job_url = f"/api/jobs/{ids['jobId']}"
+        graph_url = f"/api/documents/{ids['documentId']}/graph"
+
+        worker.process_next(self.directory, lambda _: {"nodes": [], "edges": []})
+        self.assertEqual(self.client.get(job_url, headers=AUTH).json()["state"], "failed")
+        self.assertEqual(self.client.post(job_url + "/retry", headers=AUTH).status_code, 202)
+        raw = {"nodes": [{"tempId": "c1", "kind": "claim", "level": 1, "text": "Score increased",
+                          "confidence": 0.8, "anchor": {"quote": text}}], "edges": []}
+        worker.process_next(self.directory, lambda _: raw)
+
+        job = self.client.get(job_url, headers=AUTH).json()
+        self.assertEqual((job["state"], job["attempts"], job["jobId"]), ("done", 2, ids["jobId"]))
+        graph = self.client.get(graph_url, headers=AUTH).json()
+        node, = graph["nodes"]
+        self.assertEqual(node["anchor"], {"documentId": ids["documentId"], "page": 1,
+                                          "charStart": 0, "charEnd": len(text), "quote": text})
+        self.assertEqual(self.client.post(job_url + "/retry", headers=AUTH).status_code, 409)
+
+    def test_graph_access_before_first_extraction(self):
+        ids = self.upload("notes.txt", b"Some evidence.", "text/plain").json()
+        graph_url = f"/api/documents/{ids['documentId']}/graph"
+        self.assertEqual(self.client.get(graph_url).status_code, 401)
+        result = self.client.get(graph_url, headers=AUTH)
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(result.json()["nodes"], [])
+        self.assertEqual(result.json()["edges"], [])
+        self.assertEqual(self.client.get("/api/documents/missing/graph", headers=AUTH).status_code, 404)
 
     def test_document_created_before_jobs_were_supported_is_listed(self):
         with closing(sqlite3.connect(self.directory / "logicmap.sqlite3")) as connection:

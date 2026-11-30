@@ -1,0 +1,11 @@
+services:
+  api:
+    build:
+      secrets:
+        - build_ca
+  worker:
+    volumes:
+      - /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro
+secrets:
+  build_ca:
+    file: /etc/ssl/certs/ca-certificates.crt

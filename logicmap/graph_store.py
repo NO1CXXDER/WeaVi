@@ -1,0 +1,149 @@
+from contextlib import closing
+from pathlib import Path
+
+from .storage import _connect
+
+
+JOB_FIELDS = "id AS jobId, document_id AS documentId, state, error, attempts"
+
+
+def claim_next(directory: Path) -> dict | None:
+    """Claim the oldest queued job in one write, including its new attempt number."""
+    with closing(_connect(directory)) as connection, connection:
+        row = connection.execute(
+            f"""
+            UPDATE jobs SET
+                attempts = attempts + 1,
+                state = CASE WHEN EXISTS (
+                    SELECT 1 FROM document_pages WHERE document_id = jobs.document_id
+                ) THEN 'extracting' ELSE 'parsing' END
+            WHERE id = (SELECT id FROM jobs WHERE state = 'uploaded' ORDER BY rowid LIMIT 1)
+            RETURNING {JOB_FIELDS}
+            """
+        ).fetchone()
+        return dict(row) if row else None
+
+
+def retry_job(directory: Path, job_id: str) -> dict:
+    with closing(_connect(directory)) as connection, connection:
+        row = connection.execute(
+            f"""UPDATE jobs SET state = 'uploaded', error = NULL
+                WHERE id = ? AND state = 'failed' RETURNING {JOB_FIELDS}""",
+            (job_id,),
+        ).fetchone()
+        if row is not None:
+            return dict(row)
+        if connection.execute("SELECT 1 FROM jobs WHERE id = ?", (job_id,)).fetchone() is None:
+            raise KeyError(job_id)
+        raise ValueError("Only failed jobs can be retried.")
+
+
+def recover_interrupted(directory: Path) -> int:
+    """Run after obtaining the worker lock, before claiming new work."""
+    with closing(_connect(directory)) as connection, connection:
+        return connection.execute(
+            """UPDATE jobs SET state = 'failed', error = ?
+               WHERE state IN ('parsing', 'extracting')""",
+            ("Worker stopped before completing this attempt. Retry the job.",),
+        ).rowcount
+
+
+def load_pages(directory: Path, document_id: str) -> list[str]:
+    with closing(_connect(directory)) as connection:
+        rows = connection.execute(
+            "SELECT text FROM document_pages WHERE document_id = ? ORDER BY page_number",
+            (document_id,),
+        )
+        return [row["text"] for row in rows]
+
+
+def load_original(directory: Path, document_id: str) -> tuple[str, bytes]:
+    with closing(_connect(directory)) as connection:
+        row = connection.execute(
+            "SELECT type, stored_path FROM documents WHERE id = ?", (document_id,)
+        ).fetchone()
+    if row is None:
+        raise KeyError(document_id)
+    path = (directory / row["stored_path"]).resolve()
+    if not path.is_relative_to((directory / "uploads").resolve()):
+        raise ValueError("Original document must be inside the uploads directory.")
+    return row["type"], path.read_bytes()
+
+
+def start_extraction(directory: Path, job: dict) -> None:
+    with closing(_connect(directory)) as connection, connection:
+        changed = connection.execute(
+            """UPDATE jobs SET state = 'extracting'
+               WHERE id = ? AND document_id = ? AND attempts = ? AND state = 'parsing'""",
+            (job["jobId"], job["documentId"], job["attempts"]),
+        ).rowcount
+        if not changed:
+            raise ValueError("This attempt is no longer parsing.")
+
+
+def fail_job(directory: Path, job: dict, error: str) -> None:
+    with closing(_connect(directory)) as connection, connection:
+        changed = connection.execute(
+            """UPDATE jobs SET state = 'failed', error = ?
+               WHERE id = ? AND document_id = ? AND attempts = ? AND state IN ('parsing', 'extracting')""",
+            (error, job["jobId"], job["documentId"], job["attempts"]),
+        ).rowcount
+        if not changed:
+            raise ValueError("This attempt is no longer active.")
+
+
+def save_result(directory: Path, job: dict, pages: list[str], graph: dict) -> None:
+    document_id = job["documentId"]
+    with closing(_connect(directory)) as connection, connection:
+        # Readers see 'done' and the replacement graph together when this transaction commits.
+        changed = connection.execute(
+            """UPDATE jobs SET state = 'done', error = NULL
+               WHERE id = ? AND document_id = ? AND attempts = ? AND state = 'extracting'""",
+            (job["jobId"], document_id, job["attempts"]),
+        ).rowcount
+        if not changed:
+            raise ValueError("This attempt is no longer extracting.")
+        connection.execute("DELETE FROM logic_nodes WHERE document_id = ?", (document_id,))
+        connection.execute("DELETE FROM document_pages WHERE document_id = ?", (document_id,))
+        connection.executemany(
+            "INSERT INTO document_pages (document_id, page_number, text) VALUES (?, ?, ?)",
+            ((document_id, n, text) for n, text in enumerate(pages, start=1)),
+        )
+        for node in graph["nodes"]:
+            anchor = node["anchor"]
+            connection.execute(
+                """INSERT INTO logic_nodes
+                   (id, document_id, kind, text, level, confidence, status, page_number, char_start, char_end, quote)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (node["id"], document_id, node["kind"], node["text"], node["level"], node["confidence"],
+                 node["status"], anchor["page"], anchor["charStart"], anchor["charEnd"], anchor["quote"]),
+            )
+        connection.executemany(
+            "INSERT INTO logic_edges (id, document_id, from_id, to_id, relation) VALUES (?, ?, ?, ?, ?)",
+            ((edge["id"], document_id, edge["from"], edge["to"], edge["relation"]) for edge in graph["edges"]),
+        )
+
+
+def get_graph(directory: Path, document_id: str) -> dict | None:
+    with closing(_connect(directory)) as connection, connection:
+        # Hold a single snapshot while reading both halves of the graph during retries.
+        connection.execute("BEGIN")
+        if connection.execute("SELECT 1 FROM documents WHERE id = ?", (document_id,)).fetchone() is None:
+            return None
+        nodes = []
+        for row in connection.execute(
+            """SELECT id, kind, text, level, confidence, status,
+                      page_number AS page, char_start AS charStart, char_end AS charEnd, quote
+               FROM logic_nodes WHERE document_id = ? ORDER BY rowid""",
+            (document_id,),
+        ):
+            node = dict(row)
+            node["anchor"] = {key: node.pop(key) for key in ("page", "charStart", "charEnd", "quote")}
+            node["anchor"]["documentId"] = document_id
+            nodes.append(node)
+        edges = connection.execute(
+            """SELECT id, from_id AS "from", to_id AS "to", relation
+               FROM logic_edges WHERE document_id = ? ORDER BY rowid""",
+            (document_id,),
+        )
+        return {"documentId": document_id, "nodes": nodes, "edges": [dict(edge) for edge in edges]}

@@ -13,6 +13,7 @@ from python_multipart.exceptions import MultipartParseError
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 
+from .graph_store import get_graph, retry_job
 from .parsing import InvalidUpload, ParseFailure, parse_upload
 from .storage import check_storage, data_directory, get_job, initialize_storage, list_documents, register_upload
 
@@ -117,6 +118,24 @@ def job(request: Request, job_id: str) -> dict:
     result = get_job(request.app.state.data_dir, job_id)
     if result is None:
         raise HTTPException(404, "Unknown job.")
+    return result
+
+
+@api.post("/jobs/{job_id}/retry", status_code=202)
+def retry(request: Request, job_id: str) -> dict:
+    try:
+        return retry_job(request.app.state.data_dir, job_id)
+    except KeyError as error:
+        raise HTTPException(404, "Unknown job.") from error
+    except ValueError as error:
+        raise HTTPException(409, "Only failed jobs can be retried.") from error
+
+
+@api.get("/documents/{document_id}/graph")
+def graph(request: Request, document_id: str) -> dict:
+    result = get_graph(request.app.state.data_dir, document_id)
+    if result is None:
+        raise HTTPException(404, "Unknown document.")
     return result
 
 

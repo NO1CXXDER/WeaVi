@@ -17,8 +17,12 @@ services:
 
   worker:
     image: logicmap:local
-    profiles: ["tools"]
-    command: ["python", "-m", "logicmap.storage"]
+    depends_on:
+      api:
+        condition: service_healthy
+    init: true
+    restart: unless-stopped
+    command: ["python", "-m", "logicmap.worker"]
     environment:
       CODEX_HOME: /home/logicmap/.codex
     volumes:

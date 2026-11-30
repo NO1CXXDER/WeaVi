@@ -26,6 +26,10 @@ claim it supports. Do not invent evidence. Return only the specified JSON.
 """
 
 
+class ExtractionError(ValueError):
+    """An extraction failure that can be shown in the job status without CLI transcripts."""
+
+
 def read_pdf(path: Path) -> str:
     with pymupdf.open(path) as document:
         return "\n".join(pdf_pages(document))
@@ -50,15 +54,20 @@ def extract(text: str) -> dict:
                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                                 timeout=TIMEOUT_SECONDS)
         if result.returncode:
-            raise ValueError(f"Codex exited with status {result.returncode}. "
+            raise ExtractionError(f"Codex exited with status {result.returncode}. "
                              "Check codex login status, connectivity and CLI version.")
-        graph = json.loads(output.read_text(encoding="utf-8"))
+        if not output.is_file():
+            raise ExtractionError("Codex produced no output file.")
+        try:
+            graph = json.loads(output.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError) as error:
+            raise ExtractionError("Codex returned invalid JSON.") from error
     try:
         jsonschema.validate(graph, json.loads(SCHEMA.read_text(encoding="utf-8")))
     except jsonschema.ValidationError as error:
-        raise ValueError(f"Codex output failed schema validation at {error.json_path}.") from error
+        raise ExtractionError("Codex output failed extraction schema validation.") from error
     if not graph["nodes"]:
-        raise ValueError("Smoke extraction returned no nodes.")
+        raise ExtractionError("Codex returned no candidate nodes.")
     return graph
 
 
