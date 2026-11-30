@@ -1,0 +1,30 @@
+name: logicmap
+services:
+  api:
+    image: logicmap:local
+    build: .
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/healthz', timeout=3).close()"]
+      interval: 5s
+      timeout: 4s
+      retries: 6
+
+  worker:
+    image: logicmap:local
+    profiles: ["tools"]
+    command: ["python", "-m", "logicmap.storage"]
+    environment:
+      CODEX_HOME: /home/logicmap/.codex
+    volumes:
+      - data:/data
+      - codex_login:/home/logicmap/.codex
+
+volumes:
+  data:
+    name: logicmap_data
+  codex_login:
+    name: logicmap_codex_login
