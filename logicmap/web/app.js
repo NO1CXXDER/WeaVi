@@ -1,0 +1,429 @@
+const el = id => document.getElementById(id);
+const states = { uploaded: '대기 중', parsing: '본문 읽는 중', extracting: '논리 추출 중', done: '완료', failed: '실패' };
+const kinds = { claim: '주장', evidence: '근거', method: '방법', assumption: '가정', limitation: '한계', definition: '정의' };
+const relations = { supports: '지지', contradicts: '반박', assumes: '전제', defines: '정의', cites: '인용' };
+const jobErrors = {
+  'PDF requires a password.': '암호로 보호된 PDF입니다.',
+  'PDF exceeds the extracted text limit.': 'PDF의 본문 길이가 허용 범위를 넘었습니다.',
+  'PDF has no selectable text.': '선택할 수 있는 텍스트가 없는 PDF입니다.',
+  'Cannot read damaged PDF.': '손상된 PDF를 읽을 수 없습니다.',
+  'Could not read the saved document.': '저장된 문서를 읽을 수 없습니다.',
+  'Codex extraction failed. Check CLI login, connectivity and JSON output.': '논리 추출에 실패했습니다. Codex 로그인과 연결 상태를 확인하세요.',
+  'No usable graph with verified source anchors.': '원문과 일치하는 인용을 찾을 수 없습니다.',
+  'Could not store the extraction result.': '추출 결과를 저장할 수 없습니다.',
+  'Codex extraction timed out.': '논리 추출 시간이 초과됐습니다.',
+  'Worker stopped before completing this attempt. Retry the job.': '추출이 중단됐습니다. 다시 시도하세요.',
+};
+const emptyGraph = () => ({ nodes: [], edges: [] });
+const sessionKey = 'logicmap.session-token';
+
+let token = '';
+let documents = [];
+let documentId = null;
+let job = null;
+let graph = emptyGraph();
+let graphView;
+let graphVersion = '';
+let selectedId = null;
+let viewRequest = new AbortController();
+let detailRequest = new AbortController();
+let authRequest;
+let listRevision = 0;
+let syncRevision = 0;
+let documentListKey;
+let timer;
+let uploading = false;
+
+function message(id, text) {
+  const element = el(id);
+  element.textContent = text;
+  element.hidden = !text;
+}
+
+function span(className, text) {
+  const result = document.createElement('span');
+  result.className = className;
+  result.textContent = text;
+  return result;
+}
+
+function button(className, click) {
+  const result = document.createElement('button');
+  result.type = 'button';
+  result.className = className;
+  result.addEventListener('click', click);
+  return result;
+}
+
+function openAuth(text = '') {
+  message('auth-message', text);
+  el('auth-cancel').hidden = !token;
+  if (!el('auth-dialog').open) el('auth-dialog').showModal();
+  el('token').focus();
+}
+
+function remember(value) {
+  token = value;
+  try {
+    if (value) sessionStorage.setItem(sessionKey, value);
+    else sessionStorage.removeItem(sessionKey);
+  } catch { /* The active tab can still use the in-memory token. */ }
+}
+
+async function request(path, options = {}, credential = token) {
+  const response = await fetch('/api' + path, {
+    ...options, headers: { Authorization: 'Bearer ' + credential }, cache: 'no-store',
+  });
+  if (!response.ok) {
+    if (response.status === 401 && credential === token && token) {
+      remember('');
+      ++listRevision;
+      clearTimeout(timer);
+      documents = [];
+      resetView(null);
+      openAuth('토큰을 다시 입력하세요.');
+    }
+    const reasons = {
+      401: '토큰이 올바르지 않습니다.', 404: '요청한 항목을 찾을 수 없습니다.',
+      409: '작업 상태가 바뀌었습니다.', 413: '파일 크기는 20 MiB까지 가능합니다.',
+      415: 'PDF, Markdown, 텍스트 파일을 선택하세요.', 422: '파일 형식과 내용을 확인하세요.',
+      503: '서버 설정과 연결 상태를 확인하세요.',
+    };
+    throw new Error(reasons[response.status] ?? '요청을 처리하지 못했습니다.');
+  }
+  return response.json();
+}
+
+function displayError(error) {
+  return error instanceof TypeError ? '서버에 연결할 수 없습니다.' : error.message;
+}
+
+function renderDocuments() {
+  el('doc-count').textContent = documents.length;
+  const key = JSON.stringify([documentId, documents]);
+  if (documentListKey === key) return;
+  documentListKey = key;
+  const previous = document.activeElement;
+  const names = new Map();
+  for (const doc of documents) names.set(doc.title, (names.get(doc.title) ?? 0) + 1);
+  const buttons = documents.map(doc => {
+    const item = button('document', () => openDocument(doc));
+    item.dataset.documentId = doc.documentId;
+    item.dataset.state = doc.state ?? '';
+    if (doc.documentId === documentId) item.setAttribute('aria-current', 'true');
+    const state = states[doc.state] ?? '저장됨';
+    const caption = names.get(doc.title) > 1 ? state + ' · ' + doc.documentId.slice(0, 6) : state;
+    item.append(span('document-title', doc.title), span('document-state', caption));
+    return item;
+  });
+  el('documents').replaceChildren(...buttons);
+  if (previous?.classList.contains('document')) {
+    buttons.find(item => item.dataset.documentId === previous.dataset.documentId)?.focus({ preventScroll: true });
+  }
+}
+
+function clearDetail() {
+  detailRequest.abort();
+  detailRequest = new AbortController();
+  selectedId = null;
+  el('inspector-title').textContent = '노드를 선택하세요';
+  message('node-kind', '');
+  message('node-summary', '지도나 목록에서 노드를 선택하세요.');
+  el('source-meta').textContent = '';
+  el('source').replaceChildren();
+  el('connections').replaceChildren();
+  el('connections-count').textContent = '0';
+  el('page-section').hidden = true;
+}
+
+function applyFilters() {
+  const levels = [...el('layers').querySelectorAll('input:checked')].map(input => Number(input.value));
+  const focus = el('focus').checked && selectedId ? selectedId : null;
+  graphView?.setLayers(levels);
+  graphView?.setFocus(focus);
+  graphView?.select(selectedId);
+  const neighborhood = new Set([focus]);
+  if (focus) {
+    for (const edge of graph.edges) {
+      if (edge.from === focus) neighborhood.add(edge.to);
+      if (edge.to === focus) neighborhood.add(edge.from);
+    }
+  }
+  const visible = graph.nodes.filter(node =>
+    levels.includes(node.level) && (!focus || neighborhood.has(node.id)));
+  el('nodes-count').textContent = visible.length;
+  const previous = document.activeElement;
+  const items = visible.map(node => {
+    const item = button('node-option', () => selectNode(node.id));
+    item.dataset.kind = node.kind;
+    item.dataset.nodeId = node.id;
+    if (node.id === selectedId) item.setAttribute('aria-current', 'true');
+    item.append(span('kind-dot', ''), span('node-label', node.text));
+    return item;
+  });
+  el('node-list').replaceChildren(...items);
+  if (previous?.classList.contains('node-option')) {
+    items.find(item => item.dataset.nodeId === previous.dataset.nodeId)?.focus({ preventScroll: true });
+  }
+  el('focus').disabled = !selectedId;
+  for (const id of ['zoom-in', 'zoom-out', 'fit']) el(id).disabled = !visible.length || !graphView?.available;
+}
+
+function highlight(text, anchor) {
+  // API offsets count Unicode code points, including astral characters as one.
+  const points = Array.from(text);
+  const mark = document.createElement('mark');
+  mark.textContent = points.slice(anchor.charStart, anchor.charEnd).join('');
+  const source = el('source');
+  source.replaceChildren(points.slice(0, anchor.charStart).join(''), mark, points.slice(anchor.charEnd).join(''));
+  el('page-section').hidden = false;
+  source.scrollTop += mark.getBoundingClientRect().top - source.getBoundingClientRect().top - source.clientHeight / 3;
+}
+
+async function selectNode(id, revealSource = true) {
+  const node = graph.nodes.find(item => item.id === id);
+  if (!node) return;
+  clearDetail();
+  selectedId = id;
+  const input = el('layers').querySelector('input[value="' + node.level + '"]');
+  if (input) input.checked = true;
+  el('inspector-title').textContent = '선택한 노드';
+  message('node-kind', kinds[node.kind] ?? node.kind);
+  el('node-kind').dataset.kind = node.kind;
+  message('node-summary', node.text);
+  applyFilters();
+  const signal = detailRequest.signal;
+  try {
+    const detail = await request('/nodes/' + encodeURIComponent(id), { signal });
+    if (signal.aborted) return;
+    el('source-meta').textContent = 'p. ' + detail.anchor.page + ' · ' + detail.documentTitle;
+    highlight(detail.pageText, detail.anchor);
+    if (revealSource && matchMedia('(max-width: 1000px)').matches) {
+      document.querySelector('.inspector').scrollIntoView({block: 'start'});
+    }
+    el('connections-count').textContent = detail.connections.length;
+    el('connections').replaceChildren(...detail.connections.map(connection => {
+      const item = button('connection', () => selectNode(connection.nodeId));
+      item.dataset.kind = connection.kind;
+      const arrow = connection.direction === 'outgoing' ? '→' : '←';
+      item.append(span('relation', arrow + ' ' + (relations[connection.relation] ?? connection.relation)),
+                  span('node-label', connection.text));
+      return item;
+    }));
+  } catch (error) {
+    if (!signal.aborted) {
+      el('page-section').hidden = false;
+      el('source-meta').textContent = displayError(error);
+    }
+  }
+}
+
+function resetView(id) {
+  viewRequest.abort();
+  viewRequest = new AbortController();
+  documentId = id;
+  graphVersion = '';
+  job = null;
+  graph = emptyGraph();
+  clearDetail();
+  graphView?.setData(graph);
+  el('focus').checked = false;
+  el('layers').querySelectorAll('input').forEach(input => { input.checked = true; });
+  el('doc-title').textContent = documents.find(doc => doc.documentId === id)?.title ?? '문서를 선택하세요';
+  message('status', '');
+  message('job-error', '');
+  el('retry').hidden = true;
+  el('graph-stats').textContent = '';
+  message('graph-message', id ? '문서를 불러오는 중…' : '논리 지도를 보려면 문서를 업로드하세요.');
+  renderDocuments();
+  applyFilters();
+}
+
+async function syncDocument(doc) {
+  const signal = viewRequest.signal;
+  const revision = ++syncRevision;
+  const current = () => !signal.aborted && revision === syncRevision;
+  try {
+    const result = doc.jobId ? await request('/jobs/' + encodeURIComponent(doc.jobId), { signal }) : null;
+    if (!current()) return;
+    job = result;
+    const state = job?.state ?? doc.state;
+    message('status', states[state] ?? '저장됨');
+    el('status').dataset.state = state ?? '';
+    message('job-error', jobErrors[job?.error] ?? job?.error ?? '');
+    el('retry').hidden = state !== 'failed';
+    if (state && state !== 'done' && state !== 'failed') {
+      message('graph-message', '처리가 끝나면 논리 지도가 표시됩니다.');
+      return;
+    }
+
+    const version = JSON.stringify([doc.documentId, state, job?.attempts]);
+    if (graphVersion === version) return;
+    const data = await request('/documents/' + encodeURIComponent(doc.documentId) + '/graph', { signal });
+    if (!current()) return;
+    graphVersion = version;
+    graph = data;
+    clearDetail();
+    graphView?.setData(graph);
+    el('graph-stats').textContent = '노드 ' + graph.nodes.length + ' · 관계 ' + graph.edges.length;
+    message('graph-message', graph.nodes.length ? '' : '표시할 노드가 없습니다.');
+    applyFilters();
+    const first = graph.nodes.find(node => node.kind === 'claim') ?? graph.nodes[0];
+    if (first) await selectNode(first.id, false);
+  } catch (error) {
+    if (current()) message('job-error', displayError(error));
+  }
+}
+
+function openDocument(doc) {
+  if (doc.documentId !== documentId) resetView(doc.documentId);
+  return syncDocument(doc);
+}
+
+async function refresh(preferredId = null) {
+  const revision = ++listRevision;
+  const previousView = viewRequest.signal;
+  const data = await request('/documents');
+  if (revision !== listRevision || !token) return;
+  documents = data;
+  const target = previousView.aborted ? documentId : preferredId ?? documentId;
+  const doc = data.find(item => item.documentId === target)
+    ?? data.find(item => item.state === 'done') ?? data[0];
+  renderDocuments();
+  if (doc) await openDocument(doc);
+  else if (documentId !== null) resetView(null);
+}
+
+async function poll() {
+  const credential = token;
+  if (!credential) return;
+  try {
+    await refresh();
+  } catch (error) {
+    if (credential === token) message('job-error', displayError(error));
+  } finally {
+    if (credential === token) {
+      clearTimeout(timer);
+      const pending = documents.some(doc => ['uploaded', 'parsing', 'extracting'].includes(doc.state));
+      timer = setTimeout(poll, pending ? 1500 : 10000);
+    }
+  }
+}
+
+async function connect(credential) {
+  authRequest?.abort();
+  authRequest = new AbortController();
+  const signal = authRequest.signal;
+  const data = await request('/documents', { signal }, credential);
+  if (signal.aborted) return;
+  clearTimeout(timer);
+  ++listRevision;
+  remember(credential);
+  documents = data;
+  resetView(null);
+  el('auth-dialog').close();
+  el('token').value = '';
+  const first = data.find(doc => doc.state === 'done') ?? data[0];
+  if (first) await openDocument(first);
+  clearTimeout(timer);
+  if (token === credential) timer = setTimeout(poll, 1500);
+}
+
+el('auth-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const credential = el('token').value.trim();
+  if (!credential) return;
+  const submit = el('auth-form').querySelector('button[type="submit"]');
+  if (submit) submit.disabled = true;
+  try {
+    await connect(credential);
+  } catch (error) {
+    if (error.name !== 'AbortError') openAuth(displayError(error));
+  } finally {
+    if (submit) submit.disabled = false;
+  }
+});
+el('account').addEventListener('click', () => openAuth());
+el('auth-cancel').addEventListener('click', () => {
+  if (token) { authRequest?.abort(); el('auth-dialog').close(); }
+});
+el('auth-dialog').addEventListener('cancel', event => {
+  if (!token) event.preventDefault();
+  else authRequest?.abort();
+});
+el('auth-dialog').addEventListener('close', () => { el('token').value = ''; });
+
+async function upload(file) {
+  if (!file || uploading) return;
+  if (!token) { openAuth(); return; }
+  const credential = token;
+  const signal = viewRequest.signal;
+  const body = new FormData();
+  body.append('file', file);
+  uploading = true;
+  el('upload').disabled = true;
+  message('upload-feedback', file.name + ' 업로드 중…');
+  try {
+    const result = await request('/documents', { method: 'POST', body });
+    if (credential !== token) return;
+    message('upload-feedback', file.name + ' 업로드 완료');
+    await refresh(signal.aborted ? null : result.documentId);
+    clearTimeout(timer);
+    if (credential === token) timer = setTimeout(poll, 1000);
+  } catch (error) {
+    if (credential === token) message('upload-feedback', displayError(error));
+  } finally {
+    uploading = false;
+    el('upload').disabled = false;
+    el('file').value = '';
+  }
+}
+
+el('upload').addEventListener('click', () => el('file').click());
+el('file').addEventListener('change', () => upload(el('file').files[0]));
+el('dropzone').addEventListener('dragover', event => {
+  event.preventDefault();
+  event.currentTarget.classList.add('drag-over');
+});
+el('dropzone').addEventListener('dragleave', event => event.currentTarget.classList.remove('drag-over'));
+el('dropzone').addEventListener('drop', event => {
+  event.preventDefault();
+  event.currentTarget.classList.remove('drag-over');
+  upload(event.dataTransfer.files[0]);
+});
+
+el('retry').addEventListener('click', async () => {
+  if (!job || job.state !== 'failed') return;
+  const signal = viewRequest.signal;
+  el('retry').disabled = true;
+  try {
+    await request('/jobs/' + encodeURIComponent(job.jobId) + '/retry', { method: 'POST', signal });
+    if (signal.aborted) return;
+    await refresh();
+    clearTimeout(timer);
+    if (token) timer = setTimeout(poll, 1000);
+  } catch (error) {
+    if (!signal.aborted) message('job-error', displayError(error));
+  } finally {
+    el('retry').disabled = false;
+  }
+});
+
+el('layers').addEventListener('change', applyFilters);
+el('focus').addEventListener('change', applyFilters);
+el('zoom-in').addEventListener('click', () => graphView?.zoom(1.25));
+el('zoom-out').addEventListener('click', () => graphView?.zoom(0.8));
+el('fit').addEventListener('click', () => graphView?.fit());
+
+resetView(null);
+import('./graph.js').then(({ createGraph }) => {
+  graphView = createGraph(el('graph'), selectNode);
+  graphView.setData(graph);
+  applyFilters();
+}).catch(() => {
+  el('graph').textContent = '3D 화면을 열 수 없습니다. 노드 목록에서 원문을 확인하세요.';
+});
+
+try { token = sessionStorage.getItem(sessionKey) ?? ''; } catch { /* Optional tab storage. */ }
+if (token) connect(token).catch(error => openAuth(displayError(error)));
+else openAuth();

@@ -1,0 +1,51 @@
+.logicmap-graph {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: radial-gradient(ellipse at 42% 32%, #193449 0%, #102334 42%, #0a1726 90%);
+  color: #eaf2fa;
+}
+.logicmap-graph .map-renderer,
+.logicmap-graph .map-guides,
+.logicmap-graph .map-labels {
+  position: absolute;
+  inset: 0;
+}
+.logicmap-graph .map-renderer { z-index: 1; }
+.logicmap-graph .map-guides { pointer-events: none; }
+.logicmap-graph .map-labels { z-index: 2; pointer-events: none; overflow: hidden; }
+.logicmap-graph .map-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0;
+  padding: 2px 5px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  color: #e0eaf4;
+  background: rgba(12, 28, 44, .8);
+  font: 500 11px/1.45 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", system-ui, sans-serif;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: pointer;
+  text-align: left;
+}
+.logicmap-graph .map-label:hover,
+.logicmap-graph .map-label[aria-pressed="true"] {
+  border-color: var(--node-color);
+  background: #142e43;
+  color: #fff;
+}
+.logicmap-graph .map-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  margin: 0;
+  padding: 24px;
+  text-align: center;
+  color: #d1dfed;
+  font: 500 13px/1.6 system-ui, sans-serif;
+}

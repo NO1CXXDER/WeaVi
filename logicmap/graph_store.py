@@ -124,26 +124,63 @@ def save_result(directory: Path, job: dict, pages: list[str], graph: dict) -> No
         )
 
 
+NODE_COLUMNS = """
+    n.id, n.kind, n.text, n.level, n.confidence, n.status, n.document_id AS documentId,
+    n.page_number AS page, n.char_start AS charStart, n.char_end AS charEnd, n.quote
+"""
+
+
+def _with_anchor(row) -> dict:
+    node = dict(row)
+    node["anchor"] = {key: node.pop(key) for key in ("documentId", "page", "charStart", "charEnd", "quote")}
+    return node
+
+
 def get_graph(directory: Path, document_id: str) -> dict | None:
     with closing(_connect(directory)) as connection, connection:
         # Hold a single snapshot while reading both halves of the graph during retries.
         connection.execute("BEGIN")
         if connection.execute("SELECT 1 FROM documents WHERE id = ?", (document_id,)).fetchone() is None:
             return None
-        nodes = []
-        for row in connection.execute(
-            """SELECT id, kind, text, level, confidence, status,
-                      page_number AS page, char_start AS charStart, char_end AS charEnd, quote
-               FROM logic_nodes WHERE document_id = ? ORDER BY rowid""",
+        rows = connection.execute(
+            f"SELECT {NODE_COLUMNS} FROM logic_nodes AS n WHERE n.document_id = ? ORDER BY n.rowid",
             (document_id,),
-        ):
-            node = dict(row)
-            node["anchor"] = {key: node.pop(key) for key in ("page", "charStart", "charEnd", "quote")}
-            node["anchor"]["documentId"] = document_id
-            nodes.append(node)
+        )
+        nodes = [_with_anchor(row) for row in rows]
         edges = connection.execute(
             """SELECT id, from_id AS "from", to_id AS "to", relation
                FROM logic_edges WHERE document_id = ? ORDER BY rowid""",
             (document_id,),
         )
         return {"documentId": document_id, "nodes": nodes, "edges": [dict(edge) for edge in edges]}
+
+
+def get_node(directory: Path, node_id: str) -> dict | None:
+    with closing(_connect(directory)) as connection, connection:
+        connection.execute("BEGIN")
+        row = connection.execute(
+            f"""SELECT {NODE_COLUMNS}, d.title AS documentTitle, p.text AS pageText
+                FROM logic_nodes AS n
+                JOIN documents AS d ON d.id = n.document_id
+                JOIN document_pages AS p ON p.document_id = n.document_id AND p.page_number = n.page_number
+                WHERE n.id = ?""",
+            (node_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        node = _with_anchor(row)
+        neighbors = connection.execute(
+            """
+            WITH neighbors(node_id, relation, direction, position) AS (
+                SELECT from_id, relation, 'incoming', rowid FROM logic_edges WHERE to_id = ?
+                UNION ALL
+                SELECT to_id, relation, 'outgoing', rowid FROM logic_edges WHERE from_id = ?
+            )
+            SELECT n.id AS nodeId, n.kind, n.text, neighbors.relation, neighbors.direction
+            FROM neighbors JOIN logic_nodes AS n ON n.id = neighbors.node_id
+            ORDER BY neighbors.position, neighbors.direction
+            """,
+            (node_id, node_id),
+        )
+        node["connections"] = [dict(neighbor) for neighbor in neighbors]
+        return node

@@ -3,3 +3,5 @@
 !logicmap/
 !logicmap/*.py
 !logicmap/*.json
+!logicmap/web/
+!logicmap/web/**

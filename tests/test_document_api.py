@@ -112,6 +112,16 @@ class DocumentApiTests(unittest.TestCase):
         self.assertEqual(listing.json(), [])
         self.assertEqual(list((self.directory / "uploads").iterdir()), [])
 
+    def test_workspace_loads_before_authentication(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/html", response.headers["content-type"])
+        self.assertNotIn("integration-test-token", response.text)
+        for url in ("/assets/workspace.css", "/assets/app.js"):
+            self.assertIn(url, response.text)
+            self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertEqual(self.client.get("/api/documents").status_code, 401)
+
     def test_api_operations_require_local_token(self):
         for headers in [{}, {"Authorization": "Bearer wrong-token"}]:
             for method, url, kwargs in [
@@ -159,6 +169,40 @@ class DocumentApiTests(unittest.TestCase):
         self.assertEqual(node["anchor"], {"documentId": ids["documentId"], "page": 1,
                                           "charStart": 0, "charEnd": len(text), "quote": text})
         self.assertEqual(self.client.post(job_url + "/retry", headers=AUTH).status_code, 409)
+
+    def test_node_details_include_source_page_and_both_connection_directions(self):
+        paragraphs = ["논문 도입부 🛰️", "효과가 컸다.", "측정값은 5였다.", "정확한 측정을 가정한다."]
+        page = "\n".join(paragraphs)
+        ids = self.upload("연구.txt", page.encode(), "text/plain").json()
+        raw = {"nodes": [
+            {"tempId": kind, "kind": kind, "level": level, "text": quote, "confidence": 0.9,
+             "anchor": {"quote": quote}}
+            for kind, level, quote in zip(("claim", "evidence", "assumption"), (1, 3, 2), paragraphs[1:])
+        ], "edges": [
+            {"from": "evidence", "to": "claim", "relation": "supports"},
+            {"from": "claim", "to": "assumption", "relation": "assumes"},
+        ]}
+        worker.process_next(self.directory, lambda _: raw)
+        graph = self.client.get(f"/api/documents/{ids['documentId']}/graph", headers=AUTH).json()
+        nodes = {node["kind"]: node for node in graph["nodes"]}
+        claim = nodes["claim"]
+        url = f"/api/nodes/{claim['id']}"
+        self.assertEqual(self.client.get(url).status_code, 401)
+        self.assertEqual(self.client.get("/api/nodes/unknown", headers=AUTH).status_code, 404)
+        response = self.client.get(url, headers=AUTH)
+        self.assertEqual(response.status_code, 200, response.text)
+        detail = response.json()
+        self.assertEqual(detail["documentTitle"], "연구.txt")
+        self.assertEqual(detail["pageText"], page)
+        self.assertEqual(detail["anchor"]["charStart"], len(paragraphs[0]) + 1)
+        for field in claim:
+            self.assertEqual(detail[field], claim[field])
+        self.assertCountEqual(detail["connections"], [
+            {"nodeId": nodes["evidence"]["id"], "kind": "evidence", "text": paragraphs[2],
+             "relation": "supports", "direction": "incoming"},
+            {"nodeId": nodes["assumption"]["id"], "kind": "assumption", "text": paragraphs[3],
+             "relation": "assumes", "direction": "outgoing"},
+        ])
 
     def test_graph_access_before_first_extraction(self):
         ids = self.upload("notes.txt", b"Some evidence.", "text/plain").json()

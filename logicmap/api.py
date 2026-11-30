@@ -8,12 +8,14 @@ from pathlib import Path
 from typing import Annotated, BinaryIO
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.staticfiles import StaticFiles
 from python_multipart.exceptions import MultipartParseError
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 
-from .graph_store import get_graph, retry_job
+from .graph_store import get_graph, get_node, retry_job
 from .parsing import InvalidUpload, ParseFailure, parse_upload
 from .storage import check_storage, data_directory, get_job, initialize_storage, list_documents, register_upload
 
@@ -139,4 +141,20 @@ def graph(request: Request, document_id: str) -> dict:
     return result
 
 
+@api.get("/nodes/{node_id}")
+def node_detail(request: Request, node_id: str) -> dict:
+    result = get_node(request.app.state.data_dir, node_id)
+    if result is None:
+        raise HTTPException(404, "Unknown node.")
+    return result
+
+
 app.include_router(api)
+
+WEB_DIR = Path(__file__).with_name("web")
+app.mount("/assets", StaticFiles(directory=WEB_DIR), name="assets")
+
+
+@app.get("/", include_in_schema=False)
+def workspace() -> FileResponse:
+    return FileResponse(WEB_DIR / "index.html", headers={"Cache-Control": "no-cache"})

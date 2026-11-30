@@ -17,5 +17,6 @@ RUN ln -s /opt/codex/bin/codex.js /usr/local/bin/codex && codex --version && \
     useradd --create-home --uid 10001 logicmap && \
     install -d -o logicmap -g logicmap /data /home/logicmap/.codex
 COPY --chmod=u=rwX,go=rX logicmap/*.py logicmap/*.json ./logicmap/
+COPY --chmod=u=rwX,go=rX logicmap/web/ ./logicmap/web/
 USER logicmap
 CMD ["uvicorn", "logicmap.api:app", "--host", "0.0.0.0", "--port", "8765"]

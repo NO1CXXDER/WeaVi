@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f6f7f9" />
+    <title>LogicMap · 논문 작업공간</title>
+    <link rel="stylesheet" href="/assets/workspace.css" />
+    <script type="module" src="/assets/app.js"></script>
+  </head>
+  <body>
+    <header class="menubar">
+      <div class="brand">
+        <span class="app-icon" aria-hidden="true"><i></i><i></i><i></i></span
+        >LogicMap
+      </div>
+      <span class="workspace-name">논문 작업공간</span>
+      <button id="account" class="quiet account" type="button">
+        <span class="key-icon" aria-hidden="true"></span>접근 설정
+      </button>
+    </header>
+
+    <main class="workspace">
+      <aside class="library" aria-label="문서 보관함">
+        <div class="section-heading">
+          <h2>문서 보관함</h2>
+          <span id="doc-count" class="count">0</span>
+        </div>
+        <div id="dropzone" class="dropzone">
+          <button type="button" id="upload" class="primary upload">
+            <span class="plus" aria-hidden="true">+</span>문서 업로드
+          </button>
+          <input type="file" id="file" accept=".pdf,.md,.txt" hidden />
+          <small>PDF · MD · TXT 파일을 여기로 드래그</small>
+        </div>
+        <p id="upload-feedback" role="status" class="feedback"></p>
+        <div id="documents" class="document-list" aria-label="내 문서"></div>
+        <div class="list-section">
+          <div class="section-heading">
+            <h2>노드 목록</h2>
+            <span id="nodes-count" class="count">0</span>
+          </div>
+          <div id="node-list" class="node-list" aria-label="지도 노드"></div>
+        </div>
+      </aside>
+
+      <section class="document-workspace" aria-label="선택한 문서">
+        <header class="document-header">
+          <div class="eyebrow">선택한 문서</div>
+          <div class="document-heading">
+            <h1 id="doc-title">문서를 선택하세요</h1>
+            <span id="status" class="status"></span>
+          </div>
+          <div class="job-feedback">
+            <p id="job-error" role="status"></p>
+            <button id="retry" class="quiet" type="button" hidden>
+              다시 시도
+            </button>
+          </div>
+        </header>
+
+        <div class="reading-layout">
+          <section class="map-panel" aria-label="3D 논리 지도">
+            <div class="canvas-area">
+              <div id="graph" aria-label="문서의 3차원 논리 지도"></div>
+              <div class="canvas-caption">
+                <span class="live-dot" aria-hidden="true"></span
+                ><b>3D 논리 지도</b><small id="graph-stats"></small>
+              </div>
+              <p id="graph-message" class="graph-message" role="status"></p>
+              <div class="map-actions" aria-label="지도 배율">
+                <button
+                  type="button"
+                  id="zoom-out"
+                  aria-label="축소"
+                  title="축소"
+                >
+                  −
+                </button>
+                <button
+                  type="button"
+                  id="zoom-in"
+                  aria-label="확대"
+                  title="확대"
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  id="fit"
+                  title="전체 지도 보기"
+                  aria-label="전체 지도 보기"
+                >
+                  <span class="fit-icon" aria-hidden="true"></span>
+                </button>
+              </div>
+            </div>
+            <div class="map-footer">
+              <fieldset id="layers">
+                <legend class="sr-only">지도에 표시할 층</legend>
+                <label
+                  ><input type="checkbox" checked value="1" /><i
+                    class="layer-dot claim"
+                  ></i
+                  >주장</label
+                >
+                <label
+                  ><input type="checkbox" checked value="2" /><i
+                    class="layer-dot assumption"
+                  ></i
+                  >가정·정의</label
+                >
+                <label
+                  ><input type="checkbox" checked value="3" /><i
+                    class="layer-dot evidence"
+                  ></i
+                  >근거·방법·한계</label
+                >
+              </fieldset>
+              <label class="switch-label"
+                ><input type="checkbox" id="focus" /><span
+                  class="switch"
+                  aria-hidden="true"
+                ></span
+                >연결만 보기</label
+              >
+            </div>
+            <p class="gesture-hint">
+              드래그로 회전 · 스크롤 또는 두 손가락으로 확대
+            </p>
+          </section>
+
+          <aside class="inspector" aria-label="선택한 노드의 원문 검증">
+            <header class="inspector-head">
+              <span class="book-icon" aria-hidden="true"></span>
+              <h2>원문 검증</h2>
+            </header>
+            <div class="selection">
+              <span id="node-kind" class="kind-pill"></span>
+              <span id="inspector-title" class="sr-only"
+                >노드를 선택하세요</span
+              >
+              <p id="node-summary">지도나 목록에서 노드를 선택하세요.</p>
+            </div>
+            <div id="page-section" class="page-section">
+              <h3>원문 페이지</h3>
+              <p id="source-meta" class="source-meta"></p>
+              <div
+                id="source"
+                class="source"
+                tabindex="0"
+                aria-label="강조 표시된 페이지 원문"
+              ></div>
+            </div>
+            <div class="related-section">
+              <div class="section-heading">
+                <h3>연결된 노드</h3>
+                <span id="connections-count" class="count">0</span>
+              </div>
+              <div id="connections" class="connections"></div>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </main>
+
+    <dialog
+      id="auth-dialog"
+      aria-labelledby="auth-title"
+      aria-describedby="auth-help"
+    >
+      <form id="auth-form">
+        <span class="app-icon auth-icon" aria-hidden="true"
+          ><i></i><i></i><i></i
+        ></span>
+        <h2 id="auth-title">작업공간 연결</h2>
+        <p id="auth-help">
+          문서를 열려면 이 LogicMap에 설정한 로컬 접근 토큰을 입력하세요.
+        </p>
+        <label for="token">로컬 접근 토큰</label>
+        <input
+          type="password"
+          id="token"
+          placeholder="접근 토큰"
+          autocomplete="off"
+          required
+          spellcheck="false"
+        />
+        <small
+          >저장소의 <code>.env</code> 파일에서
+          <code>LOGICMAP_API_TOKEN</code> 값을 확인할 수 있어요.</small
+        >
+        <p id="auth-message" role="status"></p>
+        <div class="dialog-actions">
+          <button id="auth-cancel" type="button" class="quiet">닫기</button
+          ><button type="submit" class="primary">연결하기</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

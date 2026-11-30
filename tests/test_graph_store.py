@@ -74,6 +74,18 @@ class GraphStoreTests(unittest.TestCase):
         store.save_result(self.directory, job, ["page"], graph("page"))
         self.assertEqual(store.load_pages(self.directory, ids["documentId"]), ["page"])
 
+    def test_node_detail_selects_its_own_document_and_page(self):
+        first = store.claim_next(self.directory)
+        other = register_upload(self.directory, "other.txt", "txt", b"old", ["other page"], None)
+        second = store.claim_next(self.directory)
+        g = graph("target")
+        pages = ["target appears on page one", "target appears on page two"]
+        g["nodes"][0]["anchor"]["page"] = 2
+        store.save_result(self.directory, first, pages, g)
+        store.save_result(self.directory, second, ["other page"], graph("other"))
+        self.assertEqual(store.get_node(self.directory, "target-claim")["pageText"], pages[1])
+        self.assertEqual(store.get_node(self.directory, "other-claim")["anchor"]["documentId"], other["documentId"])
+
     def test_replacement_rollback_preserves_last_committed_graph_and_pages(self):
         job = store.claim_next(self.directory)
         store.save_result(self.directory, job, ["old"], graph("old"))

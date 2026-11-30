@@ -1,0 +1,281 @@
+import "./vendor/3d-force-graph-1.80.3.min.js";
+
+const stylesheet = document.createElement("link");
+stylesheet.rel = "stylesheet";
+stylesheet.href = new URL("./graph.css", import.meta.url).href;
+document.head.append(stylesheet);
+
+const colors = {
+  claim: "#69a9ff", evidence: "#5ce2b0", method: "#b4c4d7",
+  assumption: "#f6d46d", limitation: "#ffa775", definition: "#ba9afc",
+};
+const relations = {
+  supports: "#55c8a1", contradicts: "#f68089", assumes: "#d1b665",
+  defines: "#9caabd", cites: "#78889b",
+};
+const levelZ = level => (2 - level) * 58;
+const dashed = edge => edge.relation === "assumes" || edge.relation === "defines";
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+export function createGraph(container, onSelect) {
+  const stage = document.createElement("div");
+  const guides = document.createElement("canvas");
+  const labels = document.createElement("div");
+  stage.className = "map-renderer";
+  guides.className = "map-guides";
+  labels.className = "map-labels";
+  guides.setAttribute("aria-hidden", "true");
+  container.classList.add("logicmap-graph");
+  container.replaceChildren(guides, stage, labels);
+
+  let graph;
+  let nodes = [], links = [];
+  let selected = null, focus = null, layers = new Set([1, 2, 3]);
+  let frame = 0, fitOnTick = false, fitOnSettle = false;
+  const neighbors = new Map();
+  const buttons = new Map();
+  const pen = guides.getContext("2d");
+
+  function unavailable() {
+    graph?.pauseAnimation();
+    graph = null;
+    const message = document.createElement("p");
+    message.className = "map-fallback";
+    message.setAttribute("role", "status");
+    message.textContent = "이 브라우저에서는 3D 지도를 표시할 수 없어요. 노드 목록에서 원문을 확인하세요.";
+    container.replaceChildren(message);
+  }
+
+  function visible(node) {
+    return layers.has(node.level) &&
+      (!focus || node.id === focus || neighbors.get(focus)?.has(node.id));
+  }
+
+  function project(node) {
+    return graph.graph2ScreenCoords(node.x, node.y, node.z);
+  }
+
+  function paint() {
+    frame = 0;
+    if (!graph) return;
+    const width = container.clientWidth, height = container.clientHeight;
+    const shown = nodes.filter(node => visible(node) && Number.isFinite(node.x));
+    pen.clearRect(0, 0, width, height);
+
+    if (shown.length) {
+      const bounds = shown.reduce((b, n) => [
+        Math.min(b[0], n.x), Math.max(b[1], n.x), Math.min(b[2], n.y), Math.max(b[3], n.y),
+      ], [-55, 55, -44, 44]);
+      const [left, right, near, far] = bounds;
+      for (const level of layers) {
+        const corners = [[left-10, near-10], [right+10, near-10], [right+10, far+10], [left-10, far+10]];
+        pen.beginPath();
+        corners.forEach(([x,y], i) => {
+          const point = graph.graph2ScreenCoords(x, y, levelZ(level));
+          if (i === 0) pen.moveTo(point.x, point.y);
+          else pen.lineTo(point.x, point.y);
+        });
+        pen.closePath();
+        pen.fillStyle = "rgba(128, 183, 207, .023)";
+        pen.strokeStyle = "rgba(152, 189, 216, .16)";
+        pen.fill();
+        pen.stroke();
+      }
+    }
+
+    pen.setLineDash([4, 5]);
+    for (const link of links) {
+      if (!dashed(link) || !visible(link.source) || !visible(link.target)) continue;
+      const a = project(link.source), b = project(link.target);
+      pen.beginPath();
+      pen.moveTo(a.x, a.y);
+      pen.lineTo(b.x, b.y);
+      pen.strokeStyle = relations[link.relation];
+      pen.stroke();
+    }
+    pen.setLineDash([]);
+
+    const boxes = [];
+    // Show the selected label first, then the most connected nodes when labels overlap.
+    const ranked = [...shown].sort((a, b) =>
+      Number(b.id === selected) - Number(a.id === selected) || b.degree - a.degree);
+    for (const button of buttons.values()) button.hidden = true;
+    for (const node of ranked) {
+      const p = project(node);
+      if (p.x < 0 || p.x > width || p.y < 0 || p.y > height) continue;
+      const maxWidth = Math.min(width < 500 ? 115 : 160, width - 14);
+      const w = Math.min(maxWidth, node.labelWidth);
+      const x = p.x + w + 12 > width ? p.x - w - 9 : p.x + 9;
+      const y = p.y - 9;
+      if (boxes.some(b => x < b.x+b.w+3 && x+w+3 > b.x && y < b.y+22 && y+22 > b.y)) continue;
+      const button = buttons.get(node.id);
+      button.hidden = false;
+      button.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+      button.style.maxWidth = `${maxWidth}px`;
+      boxes.push({x, y, w});
+    }
+  }
+
+  function repaint() {
+    if (graph && !frame) frame = requestAnimationFrame(paint);
+  }
+
+  function fit(duration = 0) {
+    if (!graph || !container.clientWidth || !container.clientHeight) return;
+    const shown = nodes.filter(n => visible(n) && Number.isFinite(n.x));
+    if (!shown.length) return;
+    const camera = graph.camera();
+    camera.updateMatrixWorld();
+    const right = camera.position.clone().setFromMatrixColumn(camera.matrixWorld, 0);
+    const up = camera.position.clone().setFromMatrixColumn(camera.matrixWorld, 1);
+    const back = camera.position.clone().setFromMatrixColumn(camera.matrixWorld, 2);
+    const low = back.clone().set(Infinity, Infinity, Infinity);
+    const high = back.clone().set(-Infinity, -Infinity, -Infinity);
+    const points = shown.map(node => {
+      const point = back.clone().set(node.x, node.y, node.z);
+      point.set(point.dot(right), point.dot(up), point.dot(back));
+      low.min(point);
+      high.max(point);
+      return point;
+    });
+    const mid = low.add(high).multiplyScalar(.5);
+    const vertical = Math.tan(camera.fov * Math.PI / 360) * .76;
+    const horizontal = vertical * container.clientWidth / container.clientHeight;
+    let distance = 65;
+    for (const p of points) {
+      const dx = (Math.abs(p.x - mid.x) + 8) / horizontal;
+      const dy = (Math.abs(p.y - mid.y) + 8) / vertical;
+      distance = Math.max(distance, Math.max(dx, dy) + p.z - mid.z);
+    }
+    const target = right.multiplyScalar(mid.x).addScaledVector(up, mid.y).addScaledVector(back, mid.z);
+    graph.cameraPosition(target.clone().addScaledVector(back, distance), target, duration);
+    repaint();
+  }
+
+  try {
+    if (!pen) throw new Error("Canvas unavailable");
+    graph = new globalThis.ForceGraph3D(stage, {controlType: "trackball"});
+    graph.backgroundColor("rgba(0,0,0,0)").showNavInfo(false).enableNodeDrag(false)
+      .nodeLabel(() => "").linkLabel(() => "")
+      .nodeResolution(20).nodeRelSize(4)
+      .nodeVal(n => 1.5 + Math.min(n.degree, 10))
+      .nodeColor(n => colors[n.kind] || colors.method).nodeOpacity(.91)
+      .linkColor(l => relations[l.relation] || relations.cites).linkOpacity(.72)
+      .linkWidth(l => l.relation === "cites" ? .45 : .85)
+      .linkDirectionalArrowLength(3).linkDirectionalArrowRelPos(.8)
+      .warmupTicks(42).cooldownTicks(50)
+      .onNodeClick(n => onSelect(n.id))
+      .onEngineTick(() => {
+        if (fitOnTick) {
+          fitOnTick = false;
+          fit();
+        }
+        repaint();
+      })
+      .onEngineStop(() => {
+        if (fitOnSettle) { fitOnSettle = false; fit(); }
+        repaint();
+      });
+    graph.camera().up.set(0, 0, 1);
+    graph.cameraPosition({x: 85, y: -360, z: 145}, {x: 0, y: 0, z: 0});
+    graph.controls().update();
+    graph.controls().addEventListener("change", repaint);
+    graph.controls().addEventListener("start", () => { fitOnTick = fitOnSettle = false; });
+    for (const light of graph.lights()) {
+      if (light.isAmbientLight) light.intensity = 1.65;
+      if (light.isDirectionalLight) {
+        light.intensity = 3.2;
+        light.position.set(-240, -280, 390);
+      }
+    }
+    graph.d3Force("link").distance(100);
+    graph.d3Force("charge").strength(-180);
+    graph.renderer().domElement.addEventListener("webglcontextlost", unavailable, {once: true});
+  } catch {
+    unavailable();
+  }
+
+  const resize = new ResizeObserver(() => {
+    if (!graph) return;
+    const w = container.clientWidth, h = container.clientHeight;
+    if (!w || !h) return;
+    graph.width(w).height(h);
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    guides.width = Math.round(w * ratio);
+    guides.height = Math.round(h * ratio);
+    guides.style.width = w + "px";
+    guides.style.height = h + "px";
+    pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+    repaint();
+  });
+  resize.observe(container);
+
+  function updateVisibility() {
+    if (!graph) return;
+    graph.nodeVisibility(n => visible(n))
+      .linkVisibility(l => !dashed(l) && visible(l.source) && visible(l.target));
+    repaint();
+  }
+
+  return {
+    get available() { return Boolean(graph); },
+    setData(data) {
+      if (!graph) return;
+      selected = null;
+      focus = null;
+      neighbors.clear();
+      buttons.clear();
+      labels.replaceChildren();
+      nodes = data.nodes.map((n, i) => {
+        neighbors.set(n.id, new Set());
+        const angle = i * 2.4, radius = 30 * Math.sqrt(i + 1);
+        return {...n, x: Math.cos(angle)*radius, y: Math.sin(angle)*radius,
+          z: levelZ(n.level), fz: levelZ(n.level), degree: 0};
+      });
+      const byId = new Map(nodes.map(n => [n.id, n]));
+      links = data.edges.filter(e => byId.has(e.from) && byId.has(e.to)).map(e => {
+        const source = byId.get(e.from), target = byId.get(e.to);
+        neighbors.get(source.id).add(target.id);
+        neighbors.get(target.id).add(source.id);
+        source.degree++;
+        target.degree++;
+        return {...e, source, target};
+      });
+      pen.font = '500 11px system-ui, sans-serif';
+      for (const n of nodes) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "map-label";
+        button.textContent = n.text;
+        button.title = n.text;
+        button.tabIndex = -1; // The external node list provides full keyboard navigation.
+        button.setAttribute("aria-pressed", "false");
+        button.style.setProperty("--node-color", colors[n.kind] || colors.method);
+        button.addEventListener("click", () => onSelect(n.id));
+        n.labelWidth = Math.ceil(pen.measureText(n.text.slice(0, 130)).width) + 12;
+        labels.append(button);
+        buttons.set(n.id, button);
+      }
+      fitOnSettle = fitOnTick = nodes.length > 0;
+      graph.graphData({nodes, links});
+      updateVisibility();
+    },
+    select(id) {
+      buttons.get(selected)?.setAttribute("aria-pressed", "false");
+      selected = id;
+      buttons.get(id)?.setAttribute("aria-pressed", "true");
+      repaint();
+    },
+    zoom(factor) {
+      if (!graph || !(factor > 0)) return;
+      fitOnTick = fitOnSettle = false;
+      const target = graph.controls().target;
+      const position = graph.camera().position.clone().sub(target).divideScalar(factor).add(target);
+      graph.cameraPosition(position, target, reducedMotion() ? 0 : 160);
+      repaint();
+    },
+    fit() { fit(reducedMotion() ? 0 : 280); },
+    setLayers(values) { layers = new Set(values); updateVisibility(); },
+    setFocus(id) { focus = id; updateVisibility(); },
+  };
+}
