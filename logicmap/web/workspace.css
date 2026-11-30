@@ -959,3 +959,75 @@ dialog small {
 .document[aria-current="true"] .document-state {
   color: #38689b;
 }
+
+.new-note {
+  width: 100%;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+#export-md {
+  margin-left: auto;
+  white-space: nowrap;
+}
+#note-dialog {
+  width: min(600px, calc(100% - 28px));
+  max-height: min(90vh, 90dvh);
+}
+#note-form h2 {
+  margin-bottom: 22px;
+}
+#note-form input,
+#note-form textarea {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #bbc4d2;
+  border-radius: 9px;
+  color: inherit;
+  background: #fff;
+  font: inherit;
+}
+#note-title {
+  margin-bottom: 16px;
+}
+#note-form textarea {
+  min-height: 7rem;
+  height: clamp(8rem, 28vh, 20rem);
+  resize: vertical;
+  line-height: 1.65;
+}
+#note-form textarea:focus-visible {
+  outline: 3px solid #88bdfa;
+  outline-offset: 2px;
+}
+#note-reader {
+  padding: clamp(20px, 4vw, 56px);
+  min-height: min(48vh, 400px);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+}
+#note-content {
+  max-width: 76ch;
+  margin: 0 auto;
+  font: inherit;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+}
+@media (max-width: 700px) {
+  .library {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .new-note {
+    margin: 0;
+    width: auto;
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+  #note-form {
+    padding: 22px 18px;
+  }
+}

@@ -6,22 +6,29 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, BinaryIO
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, StrictStr, ValidationError
 from python_multipart.exceptions import MultipartParseError
+from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 
+from .exports import document_summary, markdown_export
 from .graph_store import get_graph, get_node, retry_job
 from .parsing import InvalidUpload, ParseFailure, parse_upload
-from .storage import check_storage, data_directory, get_job, initialize_storage, list_documents, register_upload
+from .storage import (
+    check_storage, data_directory, get_job, get_note, initialize_storage, list_documents,
+    register_upload, save_note,
+)
 
 
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
-MULTIPART_OVERHEAD_BYTES = 64 * 1024
+REQUEST_OVERHEAD_BYTES = 64 * 1024
 
 
 @asynccontextmanager
@@ -75,6 +82,15 @@ def save_upload(directory: Path, filename: str, stream: BinaryIO) -> dict:
     return register_upload(directory, title, kind, content, pages, None)
 
 
+async def bounded_body(request: Request):
+    received = 0
+    async for chunk in request.stream():
+        received += len(chunk)
+        if received > MAX_UPLOAD_BYTES + REQUEST_OVERHEAD_BYTES:
+            raise HTTPException(413, "Request exceeds the size limit.")
+        yield chunk
+
+
 @api.post("/documents", status_code=201, openapi_extra={"requestBody": {
     "required": True, "content": {"multipart/form-data": {"schema": {
         "type": "object", "required": ["file"],
@@ -86,16 +102,8 @@ async def upload_document(request: Request) -> dict:
     if media_type != "multipart/form-data":
         raise HTTPException(415, "Expected a multipart/form-data upload.")
 
-    async def bounded_body():
-        received = 0
-        async for chunk in request.stream():
-            received += len(chunk)
-            if received > MAX_UPLOAD_BYTES + MULTIPART_OVERHEAD_BYTES:
-                raise HTTPException(413, "Request exceeds the upload limit.")
-            yield chunk
-
     try:
-        form = await MultiPartParser(request.headers, bounded_body(), max_files=1, max_fields=0).parse()
+        form = await MultiPartParser(request.headers, bounded_body(request), max_files=1, max_fields=0).parse()
     except (MultiPartException, MultipartParseError, ValueError) as error:
         raise HTTPException(400, "Invalid multipart upload.") from error
     try:
@@ -108,6 +116,64 @@ async def upload_document(request: Request) -> dict:
         )
     finally:
         await form.close()
+
+
+class NoteInput(BaseModel):
+    title: StrictStr
+    body: StrictStr
+
+
+@api.post("/notes", status_code=201, openapi_extra={"requestBody": {
+    "required": True, "content": {"application/json": {"schema": NoteInput.model_json_schema()}},
+}})
+async def create_note(request: Request) -> dict:
+    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+        raise HTTPException(415, "Expected an application/json note.")
+    raw = bytearray()
+    async for chunk in bounded_body(request):
+        raw.extend(chunk)
+    try:
+        note = NoteInput.model_validate_json(raw)
+    except ValidationError as error:
+        raise HTTPException(422, "Supply a UTF-8 title and body as JSON strings.") from error
+    title = note.title.strip()
+    if not title or len(title) > 200 or len(title.splitlines()) != 1 or any(ord(c) < 32 for c in title):
+        raise HTTPException(422, "Supply a single-line title of 1 to 200 characters.")
+    if not note.body.strip():
+        raise HTTPException(422, "The note body is empty.")
+    if len(note.body.encode("utf-8")) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "Note exceeds the size limit.")
+    return await run_in_threadpool(save_note, request.app.state.data_dir, title, note.body)
+
+
+@api.get("/notes/{document_id}")
+def read_note(request: Request, document_id: str) -> dict:
+    note = get_note(request.app.state.data_dir, document_id)
+    if note is None:
+        raise HTTPException(404, "Unknown note.")
+    return note
+
+
+@api.get("/documents/{document_id}/summary")
+def summary(request: Request, document_id: str) -> dict:
+    result = document_summary(request.app.state.data_dir, document_id)
+    if result is None:
+        raise HTTPException(404, "Unknown document.")
+    return result
+
+
+@api.get("/documents/{document_id}/export.md", response_class=Response,
+         responses={200: {"content": {"text/markdown": {"schema": {"type": "string"}}}}})
+def export_markdown(request: Request, document_id: str) -> Response:
+    result = markdown_export(request.app.state.data_dir, document_id)
+    if result is None:
+        raise HTTPException(404, "Unknown document.")
+    filename, content = result
+    return Response(content, media_type="text/markdown; charset=utf-8", headers={
+        "Content-Disposition": f"""attachment; filename="export.md"; filename*=UTF-8''{quote(filename, safe="")}""",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store",
+    })
 
 
 @api.get("/documents")

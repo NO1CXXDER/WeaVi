@@ -136,11 +136,15 @@ def _with_anchor(row) -> dict:
     return node
 
 
-def get_graph(directory: Path, document_id: str) -> dict | None:
+def get_graph(directory: Path, document_id: str, *, include_document: bool = False) -> dict | None:
     with closing(_connect(directory)) as connection, connection:
         # Hold a single snapshot while reading both halves of the graph during retries.
         connection.execute("BEGIN")
-        if connection.execute("SELECT 1 FROM documents WHERE id = ?", (document_id,)).fetchone() is None:
+        document = connection.execute(
+            """SELECT d.title, d.type, j.state FROM documents AS d
+               LEFT JOIN jobs AS j ON d.id = j.document_id WHERE d.id = ?""", (document_id,),
+        ).fetchone()
+        if document is None:
             return None
         rows = connection.execute(
             f"SELECT {NODE_COLUMNS} FROM logic_nodes AS n WHERE n.document_id = ? ORDER BY n.rowid",
@@ -152,7 +156,10 @@ def get_graph(directory: Path, document_id: str) -> dict | None:
                FROM logic_edges WHERE document_id = ? ORDER BY rowid""",
             (document_id,),
         )
-        return {"documentId": document_id, "nodes": nodes, "edges": [dict(edge) for edge in edges]}
+        graph = {"documentId": document_id, "nodes": nodes, "edges": [dict(edge) for edge in edges]}
+        if include_document:
+            graph.update(document)
+        return graph
 
 
 def get_node(directory: Path, node_id: str) -> dict | None:

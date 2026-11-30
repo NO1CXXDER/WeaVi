@@ -33,9 +33,10 @@
           <input type="file" id="file" accept=".pdf,.md,.txt" hidden />
           <small>PDF · MD · TXT 파일을 여기로 드래그</small>
         </div>
+        <button id="new-note" class="quiet new-note" type="button">노트 작성</button>
         <p id="upload-feedback" role="status" class="feedback"></p>
         <div id="documents" class="document-list" aria-label="내 문서"></div>
-        <div class="list-section">
+        <div id="node-library" class="list-section">
           <div class="section-heading">
             <h2>노드 목록</h2>
             <span id="nodes-count" class="count">0</span>
@@ -50,7 +51,9 @@
           <div class="document-heading">
             <h1 id="doc-title">문서를 선택하세요</h1>
             <span id="status" class="status"></span>
+            <button type="button" class="quiet" id="export-md" hidden>MD 내보내기</button>
           </div>
+          <p id="export-error" role="status" class="feedback" hidden></p>
           <div class="job-feedback">
             <p id="job-error" role="status"></p>
             <button id="retry" class="quiet" type="button" hidden>
@@ -59,7 +62,10 @@
           </div>
         </header>
 
-        <div class="reading-layout">
+        <article id="note-reader" aria-labelledby="doc-title" hidden>
+          <pre id="note-content"></pre>
+        </article>
+        <div id="graph-reader" class="reading-layout">
           <section class="map-panel" aria-label="3D 논리 지도">
             <div class="canvas-area">
               <div id="graph" aria-label="문서의 3차원 논리 지도"></div>
@@ -164,6 +170,20 @@
       </section>
     </main>
 
+    <dialog id="note-dialog" aria-labelledby="note-heading">
+      <form id="note-form">
+        <h2 id="note-heading">노트 작성</h2>
+        <label for="note-title">제목</label>
+        <input id="note-title" type="text" autocomplete="off" required />
+        <label for="note-body">본문</label>
+        <textarea id="note-body" placeholder="마크다운으로 작성하세요." required></textarea>
+        <p id="note-error" role="status" class="feedback" hidden></p>
+        <div class="dialog-actions">
+          <button type="button" id="cancel-note" class="quiet">닫기</button>
+          <button type="submit" id="save-note" class="primary">저장</button>
+        </div>
+      </form>
+    </dialog>
     <dialog
       id="auth-dialog"
       aria-labelledby="auth-title"

@@ -33,6 +33,7 @@ let syncRevision = 0;
 let documentListKey;
 let timer;
 let uploading = false;
+let loadedNoteId = null;
 
 function message(id, text) {
   const element = el(id);
@@ -70,9 +71,9 @@ function remember(value) {
   } catch { /* The active tab can still use the in-memory token. */ }
 }
 
-async function request(path, options = {}, credential = token) {
+async function requestResponse(path, options = {}, credential = token) {
   const response = await fetch('/api' + path, {
-    ...options, headers: { Authorization: 'Bearer ' + credential }, cache: 'no-store',
+    ...options, headers: { ...options.headers, Authorization: 'Bearer ' + credential }, cache: 'no-store',
   });
   if (!response.ok) {
     if (response.status === 401 && credential === token && token) {
@@ -85,12 +86,17 @@ async function request(path, options = {}, credential = token) {
     }
     const reasons = {
       401: '토큰이 올바르지 않습니다.', 404: '요청한 항목을 찾을 수 없습니다.',
-      409: '작업 상태가 바뀌었습니다.', 413: '파일 크기는 20 MiB까지 가능합니다.',
-      415: 'PDF, Markdown, 텍스트 파일을 선택하세요.', 422: '파일 형식과 내용을 확인하세요.',
+      409: '작업 상태가 바뀌었습니다.', 413: '최대 크기 20 MiB를 초과했습니다.',
+      415: 'PDF, Markdown, 텍스트 파일을 선택하세요.', 422: path === '/notes' ? '제목과 본문을 확인하세요.' : '파일 형식과 내용을 확인하세요.',
       503: '서버 설정과 연결 상태를 확인하세요.',
     };
     throw new Error(reasons[response.status] ?? '요청을 처리하지 못했습니다.');
   }
+  return response;
+}
+
+async function request(path, options, credential) {
+  const response = await requestResponse(path, options, credential);
   return response.json();
 }
 
@@ -111,7 +117,7 @@ function renderDocuments() {
     item.dataset.documentId = doc.documentId;
     item.dataset.state = doc.state ?? '';
     if (doc.documentId === documentId) item.setAttribute('aria-current', 'true');
-    const state = states[doc.state] ?? '저장됨';
+    const state = doc.type === 'note' ? '노트' : states[doc.state] ?? '저장됨';
     const caption = names.get(doc.title) > 1 ? state + ' · ' + doc.documentId.slice(0, 6) : state;
     item.append(span('document-title', doc.title), span('document-state', caption));
     return item;
@@ -229,7 +235,17 @@ function resetView(id) {
   graphView?.setData(graph);
   el('focus').checked = false;
   el('layers').querySelectorAll('input').forEach(input => { input.checked = true; });
-  el('doc-title').textContent = documents.find(doc => doc.documentId === id)?.title ?? '문서를 선택하세요';
+  const selected = documents.find(doc => doc.documentId === id);
+  const isNote = selected?.type === 'note';
+  loadedNoteId = null;
+  el('doc-title').textContent = selected?.title ?? '문서를 선택하세요';
+  el('note-content').textContent = '';
+  el('note-reader').hidden = !isNote;
+  el('graph-reader').hidden = isNote;
+  el('node-library').hidden = isNote;
+  el('export-md').hidden = !selected;
+  el('export-md').disabled = false;
+  message('export-error', '');
   message('status', '');
   message('job-error', '');
   el('retry').hidden = true;
@@ -244,6 +260,18 @@ async function syncDocument(doc) {
   const revision = ++syncRevision;
   const current = () => !signal.aborted && revision === syncRevision;
   try {
+    if (doc.type === 'note') {
+      if (loadedNoteId !== doc.documentId) {
+        const note = await request('/notes/' + encodeURIComponent(doc.documentId), { signal });
+        if (!current()) return;
+        el('note-content').textContent = note.body;
+        loadedNoteId = note.documentId;
+      }
+      message('status', '노트');
+      el('status').dataset.state = 'note';
+      message('job-error', '');
+      return;
+    }
     const result = doc.jobId ? await request('/jobs/' + encodeURIComponent(doc.jobId), { signal }) : null;
     if (!current()) return;
     job = result;
@@ -390,6 +418,92 @@ el('dropzone').addEventListener('drop', event => {
   event.preventDefault();
   event.currentTarget.classList.remove('drag-over');
   upload(event.dataTransfer.files[0]);
+});
+
+el('new-note').addEventListener('click', () => {
+  if (!token) { openAuth(); return; }
+  el('note-dialog').showModal();
+  el('note-title').focus();
+});
+el('cancel-note').addEventListener('click', () => el('note-dialog').close());
+el('note-dialog').addEventListener('cancel', event => {
+  if (el('save-note').disabled) event.preventDefault();
+});
+
+el('note-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const title = el('note-title').value.trim();
+  const body = el('note-body').value;
+  if (!title || [...title].length > 200 || !body.trim()) {
+    message('note-error', '제목은 1~200자, 본문은 한 글자 이상 입력하세요.');
+    return;
+  }
+  if (el('save-note').disabled) return;
+  const credential = token;
+  const signal = viewRequest.signal;
+  el('save-note').disabled = el('cancel-note').disabled = true;
+  el('note-title').readOnly = el('note-body').readOnly = true;
+  message('note-error', '');
+  try {
+    const note = await request('/notes', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, body }),
+    });
+    if (credential !== token) return;
+    el('note-form').reset();
+    el('note-dialog').close();
+    // Saving already succeeded. Publish that result in this tab even if the next poll fails.
+    ++listRevision;
+    const item = { documentId: note.documentId, title: note.title, type: 'note', jobId: null, state: null };
+    documents = [item, ...documents.filter(doc => doc.documentId !== item.documentId)];
+    if (!signal.aborted) {
+      resetView(note.documentId);
+      el('note-content').textContent = note.body;
+      loadedNoteId = note.documentId;
+      await syncDocument(item);
+    } else {
+      renderDocuments();
+    }
+  } catch (error) {
+    message('note-error', displayError(error));
+  } finally {
+    el('save-note').disabled = el('cancel-note').disabled = false;
+    el('note-title').readOnly = el('note-body').readOnly = false;
+  }
+});
+
+function downloadFilename(disposition, title) {
+  const utf8Name = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+  let name = title.replace(/\.(pdf|txt|md)$/i, '') + '.md';
+  if (utf8Name) {
+    try { name = decodeURIComponent(utf8Name); } catch { /* Keep the document-based name. */ }
+  }
+  return name.replace(/[\/\\]/g, '_');
+}
+
+el('export-md').addEventListener('click', async () => {
+  if (!documentId || el('export-md').disabled) return;
+  const signal = viewRequest.signal;
+  const title = el('doc-title').textContent;
+  el('export-md').disabled = true;
+  message('export-error', '');
+  try {
+    const response = await requestResponse('/documents/' + encodeURIComponent(documentId) + '/export.md', { signal });
+    const blob = await response.blob();
+    if (signal.aborted) return;
+    const link = document.createElement('a');
+    link.download = downloadFilename(response.headers.get('Content-Disposition') ?? '', title);
+    const url = URL.createObjectURL(blob);
+    link.href = url;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  } catch (error) {
+    if (!signal.aborted) message('export-error', displayError(error));
+  } finally {
+    if (!signal.aborted) el('export-md').disabled = false;
+  }
 });
 
 el('retry').addEventListener('click', async () => {

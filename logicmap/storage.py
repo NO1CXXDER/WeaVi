@@ -1,7 +1,8 @@
 import logging
 import os
 import sqlite3
-from contextlib import closing
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -119,29 +120,22 @@ def check_storage(directory: Path) -> None:
         connection.execute("SELECT document_id, page_number, text FROM document_pages LIMIT 1")
 
 
-def register_upload(
-    directory: Path, title: str, kind: str, content: bytes, pages: list[str], error: str | None
-) -> dict[str, str]:
-    document_id, job_id = str(uuid4()), str(uuid4())
+@contextmanager
+def _new_document(
+    directory: Path, title: str, kind: str, content: bytes
+) -> Iterator[tuple[sqlite3.Connection, str]]:
+    """Commit the original file and all document-specific rows together."""
+    document_id = str(uuid4())
     relative_path = f"uploads/{document_id}"
     final = directory / relative_path
     pending = final.with_name(f".{document_id}.pending")
-    state, attempts = ("uploaded", 0) if error is None else ("failed", 1)
-
     with closing(_connect(directory)) as connection, connection:
         connection.execute("BEGIN IMMEDIATE")
         connection.execute(
             "INSERT INTO documents (id, title, type, stored_path) VALUES (?, ?, ?, ?)",
             (document_id, title, kind, relative_path),
         )
-        connection.executemany(
-            "INSERT INTO document_pages (document_id, page_number, text) VALUES (?, ?, ?)",
-            ((document_id, number, text) for number, text in enumerate(pages, start=1)),
-        )
-        connection.execute(
-            "INSERT INTO jobs (id, document_id, state, error, attempts) VALUES (?, ?, ?, ?, ?)",
-            (job_id, document_id, state, error, attempts),
-        )
+        yield connection, document_id
         with pending.open("xb") as stream:
             try:
                 stream.write(content)
@@ -160,7 +154,40 @@ def register_upload(
                 except OSError:
                     logging.getLogger(__name__).warning("Pending upload cleanup deferred", exc_info=True)
 
+
+def register_upload(
+    directory: Path, title: str, kind: str, content: bytes, pages: list[str], error: str | None
+) -> dict[str, str]:
+    job_id = str(uuid4())
+    state, attempts = ("uploaded", 0) if error is None else ("failed", 1)
+    with _new_document(directory, title, kind, content) as (connection, document_id):
+        connection.executemany(
+            "INSERT INTO document_pages (document_id, page_number, text) VALUES (?, ?, ?)",
+            ((document_id, number, text) for number, text in enumerate(pages, start=1)),
+        )
+        connection.execute(
+            "INSERT INTO jobs (id, document_id, state, error, attempts) VALUES (?, ?, ?, ?, ?)",
+            (job_id, document_id, state, error, attempts),
+        )
     return {"documentId": document_id, "jobId": job_id}
+
+
+def save_note(directory: Path, title: str, body: str) -> dict[str, str]:
+    with _new_document(directory, title, "note", body.encode("utf-8")) as (_, document_id):
+        return {"documentId": document_id, "title": title, "body": body}
+
+
+def get_note(directory: Path, document_id: str) -> dict[str, str] | None:
+    with closing(_connect(directory)) as connection:
+        row = connection.execute(
+            "SELECT title, stored_path FROM documents WHERE id = ? AND type = 'note'", (document_id,)
+        ).fetchone()
+    if row is None:
+        return None
+    path = (directory / row["stored_path"]).resolve()
+    if not path.is_relative_to((directory / "uploads").resolve()):
+        raise ValueError("Original note must be inside the uploads directory.")
+    return {"documentId": document_id, "title": row["title"], "body": path.read_bytes().decode("utf-8")}
 
 
 def list_documents(directory: Path) -> list[dict]:

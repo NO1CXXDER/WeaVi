@@ -3,6 +3,7 @@ import sqlite3
 from contextlib import ExitStack, closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.parse import unquote
 import unittest
 from unittest.mock import patch
 
@@ -213,6 +214,44 @@ class DocumentApiTests(unittest.TestCase):
         self.assertEqual(result.json()["nodes"], [])
         self.assertEqual(result.json()["edges"], [])
         self.assertEqual(self.client.get("/api/documents/missing/graph", headers=AUTH).status_code, 404)
+
+    def test_authored_markdown_reopens_and_downloads_without_an_extraction_job(self):
+        title = "연구 노트"
+        body = "# 관찰 📝\r\n\r\n  두 번째 줄  \n"
+        payload = {"title": title, "body": body}
+        response = self.client.post("/api/notes", json=payload, headers=AUTH)
+        self.assertEqual(response.status_code, 201, response.text)
+        created = response.json()
+        note_id = created["documentId"]
+        self.assertEqual(created, {"documentId": note_id, **payload})
+        self.assertEqual(self.client.get(f"/api/notes/{note_id}", headers=AUTH).json(), created)
+        with patch("logicmap.extract.subprocess.run") as cli:
+            self.assertFalse(worker.process_next(self.directory))
+            base = f"/api/documents/{note_id}"
+            summary = self.client.get(base + "/summary", headers=AUTH)
+            self.assertEqual(summary.json()["claims"], [])
+            download = self.client.get(base + "/export.md", headers=AUTH)
+            self.assertEqual(download.content, body.encode())
+            self.assertIn("text/markdown", download.headers["content-type"])
+            self.assertIn(title + ".md", unquote(download.headers["content-disposition"]))
+            cli.assert_not_called()
+        row, = self.client.get("/api/documents", headers=AUTH).json()
+        self.assertEqual((row["type"], row["jobId"]), ("note", None))
+
+    def test_note_validation_and_private_read_endpoints(self):
+        for payload in ({"title": " ", "body": "본문"}, {"title": "a", "body": " "},
+                        {"title": "a" * 201, "body": "text"}, {"title": "a", "body": 123}):
+            with self.subTest(payload=payload):
+                result = self.client.post("/api/notes", json=payload, headers=AUTH)
+                self.assertEqual(result.status_code, 422)
+        with patch.object(api, "MAX_UPLOAD_BYTES", 10):
+            res = self.client.post("/api/notes", json={"title": "a", "body": "한글 노트"}, headers=AUTH)
+            self.assertEqual(res.status_code, 413)
+        self.assertEqual(self.client.post("/api/notes", json={"title": "a", "body": "b"}).status_code, 401)
+        for path in ("/api/notes/missing", "/api/documents/missing/summary", "/api/documents/missing/export.md"):
+            self.assertEqual(self.client.get(path).status_code, 401)
+            self.assertEqual(self.client.get(path, headers=AUTH).status_code, 404)
+        self.assertEqual(self.client.get("/api/documents", headers=AUTH).json(), [])
 
     def test_document_created_before_jobs_were_supported_is_listed(self):
         with closing(sqlite3.connect(self.directory / "logicmap.sqlite3")) as connection:
