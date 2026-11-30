@@ -43,6 +43,8 @@ codex login status
 
 시연용 공개 논문은 PaSa를 사용했다. 1쪽 초록에 있는 RealScholarQuery 검색 성능 주장과 recall@20, recall@50의 개선 수치(각각 37.78%, 39.90%)를 추출 결과와 대조할 수 있다. [PaSa 논문](https://arxiv.org/abs/2501.10120)
 
+2026-11-30에 ChatGPT 계정으로 로그인한 Docker worker에서 PaSa 15쪽을 추출했다. 25.1초에 노드 8개와 관계 5개가 반환됐고 JSON 스키마 검증을 통과했다. 공백을 정규화해 대조한 결과, 인용문 8개가 모두 PDF 본문에서 확인됐다.
+
 ## 2단계 문서 업로드와 작업 조회
 
 한 번에 PDF, Markdown(`.md`), 텍스트(`.txt`) 파일 한 개를 최대 20 MiB까지 받는다. Markdown과 텍스트는 UTF-8로 저장하며 BOM도 인식한다. 원본 파일은 `/data/uploads/<documentId>`에 보관하고, SQLite에는 메타데이터와 페이지별 본문을 저장한다.
