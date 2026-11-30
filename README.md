@@ -141,3 +141,35 @@ API와 워커를 시작한 뒤 같은 컴퓨터의 브라우저에서 `http://12
 . ./.env
 curl -fsS -H "Authorization: Bearer $LOGICMAP_API_TOKEN" http://127.0.0.1:8765/api/documents/DOCUMENT_ID/summary
 ```
+
+## 6단계 통합 시연과 데이터 보존
+
+2026-11-30에 Codex 클라우드의 같은 Docker 호스트에서 API와 워커를 `docker compose down`으로 내린 뒤 새 컨테이너로 시작했다.
+
+| 대조 항목 | 실측 결과 |
+| --- | --- |
+| SQLite 및 원본 파일 | 문서 4건과 작업 3건의 ID·상태·시도 횟수가 같았다. SQLite 무결성 검사와 외래 키 검사를 통과했다. PaSa PDF 681,779바이트와 직접 쓴 노트의 SHA-256도 각각 일치했다. |
+| 재시작 전에 저장한 문서 | PaSa의 원문 15쪽, 노드 7개, 관계 4개, 인용 위치, 요약과 Markdown이 같았다. 한글 노트의 원문과 내려받은 Markdown은 줄바꿈을 포함해 133바이트가 같았다. 390px 브라우저에서 두 문서를 원래 ID로 다시 열고 내려받았다. |
+| 재시작 후 새 PDF 업로드 | 브라우저에서 PaSa를 새 문서로 올렸다. 실제 워커가 첫 시도에서 30.10초 만에 후보 7개의 원문을 모두 확인하고 관계 4개를 저장했다. 3D 지도에서 클릭한 주장과 근거가 각각 원본 PDF 3쪽과 2쪽에서 강조됐다. Markdown 3,015바이트를 내려받았고 요약의 주장 3개와 연결된 근거가 지도와 같았다. 반복 조회 후에도 추출 시도는 1회였다. |
+| 접근 및 인증 | 인증 정보 없이 조회·저장·재시도 등 데이터 API 10개가 모두 HTTP 401을 반환했다. API는 호스트의 `127.0.0.1:8765`에 바인딩됐고 워커는 전용 볼륨에서 기존 ChatGPT 로그인을 다시 사용했다. |
+| 오류 처리와 노트 표시 | 390px 브라우저에서 텍스트 없는 PDF의 실패 이유를 확인하고 같은 작업 ID로 재시도했다. 한글 노트에 넣은 HTML 태그는 글자로 표시됐고, 저장·다운로드 뒤에도 원문이 같았다. |
+
+자동화 테스트는 별도 데이터 디렉터리와 가짜 추출 응답으로 실행한다. 개발 의존성을 설치한 뒤 저장소 루트에서 `python -m pytest -q`로 반복할 수 있다. 54개 테스트와 그 안의 하위 사례 35개가 통과했다.
+
+### 내 데이터로 재시작 전후 비교하기
+
+같은 Docker 호스트에서 추출이 완료된 PDF와 직접 저장한 노트를 하나씩 고른다. `GET /api/documents` 응답에서 각각의 `documentId`를 확인해 아래 두 변수에 넣고 저장소 루트에서 실행한다. 진행 중인 추출은 완료된 뒤 서비스를 내린다.
+
+```sh
+paper_id='완료된 PDF의 documentId'
+note_id='직접 작성한 노트의 documentId'
+snapshot_dir=$(mktemp -d)
+
+docker compose exec -T api python - "$paper_id" "$note_id" < scripts/persistence_snapshot.py > "$snapshot_dir/before.json" &&
+  docker compose down &&
+  docker compose up -d --wait &&
+  docker compose exec -T api python - "$paper_id" "$note_id" < scripts/persistence_snapshot.py > "$snapshot_dir/after.json" &&
+  diff -u "$snapshot_dir/before.json" "$snapshot_dir/after.json"
+```
+
+마지막 `diff`가 출력 없이 종료 코드 0을 반환하면 두 시점의 문서·작업 ID와 상태, 원본 파일, 그래프와 원문 인용, 요약, 두 Markdown 파일이 일치한다. 비교 파일에는 ID·개수·상태·SHA-256 해시가 들어간다. 데이터는 해당 호스트의 `logicmap_data` 볼륨에 남으며, `docker compose down -v`는 이 볼륨까지 삭제한다.

@@ -4,3 +4,4 @@ __pycache__/
 /paper.pdf
 /graph.json
 .env
+auth.json

@@ -5,3 +5,5 @@
 !logicmap/*.json
 !logicmap/web/
 !logicmap/web/**
+**/auth.json
+**/.env
