@@ -13,6 +13,7 @@ const relations = {
   supports: "#55c8a1", contradicts: "#f68089", assumes: "#d1b665",
   defines: "#9caabd", cites: "#78889b",
 };
+const layerNames = ["위층 · 주장", "가운데층 · 가정·정의", "아래층 · 근거·방법·한계"];
 const levelZ = level => (2 - level) * 58;
 const dashed = edge => edge.relation === "assumes" || edge.relation === "defines";
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -26,7 +27,13 @@ export function createGraph(container, onSelect) {
   labels.className = "map-labels";
   guides.setAttribute("aria-hidden", "true");
   container.classList.add("logicmap-graph");
-  container.replaceChildren(guides, stage, labels);
+  const tags = layerNames.map(() => {
+    const tag = document.createElement("span");
+    tag.className = "plane-tag";
+    tag.hidden = true;
+    return tag;
+  });
+  container.replaceChildren(guides, stage, ...tags, labels);
 
   let graph;
   let nodes = [], links = [];
@@ -62,16 +69,18 @@ export function createGraph(container, onSelect) {
     const shown = nodes.filter(node => visible(node) && Number.isFinite(node.x));
     pen.clearRect(0, 0, width, height);
 
-    if (shown.length) {
+    const tagBoxes = [];
+    tags.forEach((tag, i) => { tag.hidden = !nodes.length || !layers.has(i + 1); });
+    if (nodes.length) {
       const bounds = shown.reduce((b, n) => [
         Math.min(b[0], n.x), Math.max(b[1], n.x), Math.min(b[2], n.y), Math.max(b[3], n.y),
       ], [-55, 55, -44, 44]);
       const [left, right, near, far] = bounds;
       for (const level of layers) {
         const corners = [[left-10, near-10], [right+10, near-10], [right+10, far+10], [left-10, far+10]];
+        const projected = corners.map(([x,y]) => graph.graph2ScreenCoords(x, y, levelZ(level)));
         pen.beginPath();
-        corners.forEach(([x,y], i) => {
-          const point = graph.graph2ScreenCoords(x, y, levelZ(level));
+        projected.forEach((point, i) => {
           if (i === 0) pen.moveTo(point.x, point.y);
           else pen.lineTo(point.x, point.y);
         });
@@ -80,6 +89,19 @@ export function createGraph(container, onSelect) {
         pen.strokeStyle = "rgba(152, 189, 216, .16)";
         pen.fill();
         pen.stroke();
+        const edge = projected.reduce((left, p) => p.x < left.x ? p : left);
+        const tag = tags[level - 1];
+        const caption = layerNames[level - 1] + " " + shown.filter(n => n.level === level).length + "개";
+        if (tag.textContent !== caption) tag.textContent = caption;
+        const w = tag.offsetWidth, h = tag.offsetHeight;
+        const x = Math.max(4, Math.min(width - w - 4, edge.x - w - 4));
+        let y = Math.max(4, Math.min(height - h - 4, edge.y - h / 2));
+        for (const box of tagBoxes) {
+          if (x < box.x+box.w && x+w > box.x && y < box.y+box.h+2 && y+h > box.y-2)
+            y = box.y + box.h + h + 4 < height ? box.y + box.h + 2 : box.y - h - 2;
+        }
+        tag.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+        tagBoxes.push({x, y, w, h});
       }
     }
 
@@ -95,7 +117,7 @@ export function createGraph(container, onSelect) {
     }
     pen.setLineDash([]);
 
-    const boxes = [];
+    const boxes = tagBoxes;
     // Show the selected label first, then the most connected nodes when labels overlap.
     const ranked = [...shown].sort((a, b) =>
       Number(b.id === selected) - Number(a.id === selected) || b.degree - a.degree);
@@ -110,7 +132,7 @@ export function createGraph(container, onSelect) {
       const side = p.x + w + 12 > width ? p.x - w - 9 : p.x + 9;
       const x = Math.max(3, Math.min(width - w - 3, side));
       const y = Math.max(2, Math.min(height - h, p.y - h / 2));
-      if (boxes.some(b => x < b.x+b.w+3 && x+w+3 > b.x && y < b.y+b.h && y+h > b.y)) continue;
+      if (!active && boxes.some(b => x < b.x+b.w+3 && x+w+3 > b.x && y < b.y+b.h && y+h > b.y)) continue;
       const button = buttons.get(node.id);
       button.hidden = false;
       button.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;

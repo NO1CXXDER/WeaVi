@@ -56,3 +56,17 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.logicmap-graph .plane-tag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  pointer-events: none;
+  padding: 3px 6px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #dae6ee;
+  background: #173044ed;
+  border-radius: 5px;
+  white-space: nowrap;
+}

@@ -1,7 +1,13 @@
 const el = id => document.getElementById(id);
 const states = { uploaded: '대기 중', parsing: '본문 읽는 중', extracting: '논리 추출 중', done: '완료', failed: '실패' };
 const kinds = { claim: '주장', evidence: '근거', method: '방법', assumption: '가정', limitation: '한계', definition: '정의' };
-const relations = { supports: '지지', contradicts: '반박', assumes: '전제', defines: '정의', cites: '인용' };
+const relationVerbs = { supports: '지지하는', contradicts: '반박하는', assumes: '전제하는', defines: '정의하는', cites: '인용하는' };
+function connectionLabel(kind, connection) {
+  const outgoing = connection.direction === 'outgoing';
+  const consonant = ['claim', 'method', 'assumption'].includes(kind);
+  const particle = outgoing ? (consonant ? '이' : '가') : (consonant ? '을' : '를');
+  return '이 ' + kinds[kind] + particle + ' ' + relationVerbs[connection.relation] + ' ' + kinds[connection.kind];
+}
 const jobErrors = {
   'PDF requires a password.': '암호로 보호된 PDF입니다.',
   'PDF exceeds the extracted text limit.': 'PDF의 본문 길이가 허용 범위를 넘었습니다.',
@@ -138,6 +144,7 @@ function clearDetail() {
   el('source-meta').textContent = '';
   el('source').replaceChildren();
   el('source-expand').disabled = true;
+  el('connections-heading').textContent = '연결된 노드';
   el('connections').replaceChildren();
   el('connections-count').textContent = '0';
   el('page-section').hidden = true;
@@ -213,13 +220,14 @@ async function selectNode(id, revealSource = true) {
     if (revealSource && matchMedia('(max-width: 1000px)').matches) {
       document.querySelector('.inspector').scrollIntoView({block: 'start'});
     }
+    const labels = new Set(detail.connections.map(c => connectionLabel(node.kind, c)));
+    el('connections-heading').textContent = labels.size === 1 ? [...labels][0] : '연결된 노드';
     el('connections-count').textContent = detail.connections.length;
     el('connections').replaceChildren(...detail.connections.map(connection => {
       const item = button('connection', () => selectNode(connection.nodeId));
       item.dataset.kind = connection.kind;
-      const arrow = connection.direction === 'outgoing' ? '→' : '←';
-      item.append(span('relation', arrow + ' ' + (relations[connection.relation] ?? connection.relation)),
-                  span('node-label', connection.text));
+      if (labels.size > 1) item.append(span('relation', connectionLabel(node.kind, connection)));
+      item.append(span('node-label', connection.text));
       return item;
     }));
   } catch (error) {
