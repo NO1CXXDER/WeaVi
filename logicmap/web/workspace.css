@@ -144,8 +144,8 @@ h1, h2, h3, p { margin: 0; }
 }
 .header-divider { color: var(--subtle); }
 h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#inspector-toggle { white-space: nowrap; color: var(--accent); }
-#inspector-toggle[aria-expanded="true"] { background: #18314a; }
+#chat-toggle, #inspector-toggle { white-space: nowrap; color: var(--accent); }
+#chat-toggle[aria-expanded="true"], #inspector-toggle[aria-expanded="true"] { background: #18314a; }
 #export-md { white-space: nowrap; }
 #export-md, #export-md[hidden] + #inspector-toggle { margin-left: auto; }
 .status, .kind-pill, .count {
@@ -206,7 +206,7 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
   padding: 8px var(--gutter) 16px;
   scroll-padding-block: 8px;
 }
-.reading-layout, #note-reader, #answer {
+.reading-layout, #note-reader {
   width: 100%; max-width: 1600px; min-width: 0; margin-inline: auto;
 }
 .map-panel {
@@ -260,18 +260,15 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
 .switch-label input:checked + .switch::after { transform: translateX(10px); }
 .gesture-hint { color: var(--subtle); font-size: 11px; }
 
-#answer {
-  max-width: 920px; margin: 24px auto 0; overflow-wrap: anywhere;
-}
 .reading-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
-.reading-layout:has(#inspector-panel:not([hidden])) {
+.reading-layout:has(> .inspector:not([hidden])) {
   grid-template-columns: minmax(0, 1fr) minmax(260px, 30%);
   gap: 12px;
 }
-.reading-layout.source-wide:has(#inspector-panel:not([hidden])) {
+.reading-layout.source-wide:has(> .inspector:not([hidden])) {
   grid-template-columns: minmax(0, 1fr) minmax(280px, 48%);
 }
 .inspector {
@@ -279,8 +276,8 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
   padding: 0 14px 12px; border: 1px solid var(--line); border-radius: 16px;
   align-self: start; background: var(--sidebar); overflow-wrap: anywhere;
 }
-#inspector-close { flex: none; margin-left: auto; width: 32px; height: 32px; padding: 0; font-size: 20px; }
-.inspector-head { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); padding: 10px 0; }
+#chat-close, #inspector-close { flex: none; margin-left: auto; width: 32px; height: 32px; padding: 0; font-size: 20px; }
+.inspector-head { position: sticky; top: 0; z-index: 1; background: var(--sidebar); display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); padding: 10px 0; }
 .inspector-head h2, #note-form h2, #auth-title { font-size: 19px; letter-spacing: -.5px; }
 
 .book-icon { width: 15px; height: 12px; border: 1.5px solid var(--ink-muted); border-radius: 3px; }
@@ -304,7 +301,9 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
 mark { background: #075ba8; color: #fff; }
 #note-reader { max-width: 920px; padding: 20px 0; }
 #note-content { font: inherit; line-height: 1.8; }
-#answer { border-top: 1px solid var(--line); padding: 16px 0 8px; }
+#answer { min-width: 0; padding: 16px 0 8px; overflow-wrap: anywhere; }
+#chat-empty { margin: 16px 0; color: var(--ink-muted); font-size: 14px; }
+#chat-empty:has(+ #answer:not([hidden])) { display: none; }
 #answer-sources { display: grid; gap: 4px; margin-top: 10px; }
 #answer-sources button, #answer-history button { padding: 6px 12px; color: var(--accent); background: var(--soft); border-radius: 12px; }
 
@@ -374,6 +373,43 @@ dialog input, dialog textarea {
 #note-dialog { width: min(600px, calc(100% - 28px)); }
 #note-body { min-height: 8rem; height: 26dvh; resize: vertical; }
 
+@media (min-width: 834px) {
+  /* The map uses the space left by the header and composer. Long answers scroll inside their panel. */
+  .workspace-scroll:has(> .reading-layout:not([hidden])) { overflow: hidden; }
+  .reading-layout {
+    height: 100%;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .map-panel {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) 60px 26px;
+    min-height: 0;
+  }
+  .canvas-area { min-height: 0; height: auto; }
+  .map-footer { align-content: safe center; overflow-y: auto; }
+  .composer-dock {
+    display: grid;
+    grid-template-rows: auto 1.6rem;
+    align-content: end;
+    padding-bottom: max(4px, env(safe-area-inset-bottom));
+  }
+  #composer, #composer-status { width: 100%; }
+  #prompt {
+    field-sizing: fixed;
+    height: 40px;
+    overflow-y: auto;
+  }
+  #composer-status {
+    align-self: stretch; overflow-y: auto; padding-top: 3px; line-height: 1.45;
+  }
+  .inspector {
+    min-height: 0;
+    max-height: none;
+    align-self: stretch;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+}
 @media (max-width: 833px) {
   :root { --rail-width: 50px; --gutter: 12px; }
   .rail { gap: 6px; }
@@ -391,7 +427,7 @@ dialog input, dialog textarea {
   .map-footer, .map-meta { padding-inline: 10px; }
   .map-actions { bottom: 8px; right: 8px; }
   .composer-dock { padding-inline: 8px; }
-  .reading-layout:has(#inspector-panel:not([hidden])) { display: block; }
+  .reading-layout:has(> .inspector:not([hidden])) { display: block; }
   .inspector {
     position: fixed; z-index: 3; top: 52px; right: 8px; width: min(370px, calc(100vw - var(--rail-width) - 16px));
     max-height: calc(100dvh - 150px);
@@ -399,7 +435,7 @@ dialog input, dialog textarea {
 }
 @media (max-width: 560px) {
   .wordmark, .header-divider { display: none; }
-  #export-md, #inspector-toggle { font-size: 11px; padding-inline: 7px; }
+  #export-md, #inspector-toggle, #chat-toggle { font-size: 11px; padding-inline: 7px; }
   .workspace-scroll { padding-inline: 6px; }
   .canvas-area { height: clamp(220px, 58dvh, 580px); }
   #layers { gap: 4px 8px; }

@@ -192,6 +192,7 @@ export function createGraph(container, onSelect, kindNames) {
     const shown = nodes.filter(n => visible(n) && Number.isFinite(n.x));
     if (!shown.length) return;
     const camera = graph.camera();
+    camera.clearViewOffset();
     camera.updateMatrixWorld();
     const right = camera.position.clone().setFromMatrixColumn(camera.matrixWorld, 0);
     const up = camera.position.clone().setFromMatrixColumn(camera.matrixWorld, 1);
@@ -266,7 +267,21 @@ export function createGraph(container, onSelect, kindNames) {
     if (!graph) return;
     const w = container.clientWidth, h = container.clientHeight;
     if (!w || !h) return;
+    const oldWidth = graph.width(), oldHeight = graph.height();
+    const node = selected && nodes.find(n => n.id === selected && visible(n));
+    const point = node && project(node);
+    const camera = graph.camera();
+    let offset = 0;
+    if (point && point.x >= 0 && point.x <= oldWidth && point.y >= 0 && point.y <= oldHeight) {
+      // Keep a visible selection just inside the new frame without moving the orbit camera.
+      const oldOffset = camera.view?.enabled ? camera.view.offsetX : 0;
+      const x = w/2 + (point.x - oldWidth/2 + oldOffset) * h/oldHeight;
+      const margin = Math.min(18, w/2);
+      offset = x - Math.max(margin, Math.min(w - margin, x));
+    }
     graph.width(w).height(h);
+    if (offset) camera.setViewOffset(w, h, offset, 0, w, h);
+    else if (camera.view?.enabled) camera.clearViewOffset();
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
     guides.width = Math.round(w * ratio);
     guides.height = Math.round(h * ratio);
@@ -288,6 +303,7 @@ export function createGraph(container, onSelect, kindNames) {
     get available() { return Boolean(graph); },
     setData(data) {
       if (!graph) return;
+      graph.camera().clearViewOffset();
       selected = null;
       focus = null;
       neighbors.clear();

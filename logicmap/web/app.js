@@ -33,6 +33,9 @@ let graph = emptyGraph();
 let graphView;
 let graphVersion = '';
 let selectedId = null;
+let activePanel = null;
+const panelScroll = {inspector: 0, chat: 0};
+let pendingSourceScroll = false;
 let overviewOrigin = null;
 let viewRequest = new AbortController();
 let detailRequest = new AbortController();
@@ -141,6 +144,7 @@ function clearDetail() {
   detailRequest.abort();
   detailRequest = new AbortController();
   selectedId = null;
+  pendingSourceScroll = false;
   el('inspector-title').textContent = '노드를 선택하세요';
   message('node-kind', '');
   message('node-summary', '지도나 목록에서 노드를 선택하세요.');
@@ -233,7 +237,8 @@ function highlight(text, anchor) {
   source.replaceChildren(points.slice(0, anchor.charStart).join(''), mark, points.slice(anchor.charEnd).join(''));
   el('page-section').hidden = false;
   el('source-expand').disabled = false;
-  centerSourceMark(source, mark);
+  pendingSourceScroll = activePanel !== 'inspector';
+  if (!pendingSourceScroll) centerSourceMark(source, mark);
 }
 
 function centerSourceMark(source, mark) {
@@ -246,7 +251,8 @@ async function selectNode(id) {
   const moveFocus = document.activeElement?.matches('.overview-node, .connection');
   if (!selectedId || node.kind === 'claim') overviewOrigin = node.id;
   clearDetail();
-  setInspectorOpen(true);
+  setPanel('inspector');
+  el('inspector-panel').scrollTop = 0;
   selectedId = id;
   const input = el('layers').querySelector('input[value="' + node.level + '"]');
   if (input) input.checked = true;
@@ -303,7 +309,9 @@ function resetView(id) {
   loadedNoteId = null;
   composer.openDocument(selected);
   el('inspector-toggle').hidden = !selected || isNote;
-  setInspectorOpen(false);
+  el('chat-toggle').hidden = !selected || isNote;
+  setPanel(null);
+  panelScroll.inspector = panelScroll.chat = 0;
   resetSourceWidth();
   el('doc-title').textContent = selected?.title ?? '문서를 선택하세요';
   el('note-content').textContent = '';
@@ -485,7 +493,10 @@ async function upload(file) {
   catch (error) { message('upload-feedback', displayError(error)); }
 }
 
-const composer = createComposer({request, upload: uploadFile, requireLogin, displayError});
+const composer = createComposer({
+  request, upload: uploadFile, requireLogin, displayError,
+  openChat: () => setPanel('chat'),
+});
 
 el('upload').addEventListener('click', () => el('file').click());
 el('file').addEventListener('change', () => upload(el('file').files[0]));
@@ -609,27 +620,41 @@ function resetSourceWidth() {
   el('source-expand').textContent = '원문 넓게 보기';
 }
 
-function setInspectorOpen(open) {
-  el('inspector-panel').hidden = !open;
-  el('inspector-toggle').setAttribute('aria-expanded', String(open));
-  if (open) el('graph-reader').scrollIntoView({block: 'start'});
+function setPanel(name) {
+  if (name === activePanel) return;
+  if (activePanel) {
+    const previous = el(activePanel + '-panel');
+    panelScroll[activePanel] = previous.scrollTop;
+    previous.hidden = true;
+    el(activePanel + '-toggle').setAttribute('aria-expanded', 'false');
+  }
+  activePanel = name;
+  if (!name) return;
+  const panel = el(name + '-panel');
+  panel.hidden = false;
+  el(name + '-toggle').setAttribute('aria-expanded', 'true');
+  panel.scrollTop = panelScroll[name];
+  if (name === 'inspector' && pendingSourceScroll) {
+    centerSourceMark(el('source'), el('source').querySelector('mark'));
+    pendingSourceScroll = false;
+  }
 }
 
-function closeInspector() {
-  setInspectorOpen(false);
-  el('inspector-toggle').focus({preventScroll: true});
+function closePanel() {
+  if (!activePanel) return;
+  const toggle = el(activePanel + '-toggle');
+  setPanel(null);
+  toggle.focus({preventScroll: true});
 }
 
-el('inspector-close').addEventListener('click', closeInspector);
-el('inspector-toggle').addEventListener('click', () => {
-  if (!el('inspector-panel').hidden) return closeInspector();
-  clearDetail();
-  el('focus').checked = false;
-  resetSourceWidth();
-  applyFilters();
-  setInspectorOpen(true);
-  el('inspector-heading').focus({preventScroll: true});
-});
+for (const name of ['inspector', 'chat']) {
+  el(name + '-close').addEventListener('click', closePanel);
+  el(name + '-toggle').addEventListener('click', () => {
+    if (activePanel === name) return closePanel();
+    setPanel(name);
+    el(name + '-heading').focus({preventScroll: true});
+  });
+}
 
 el('overview-back').addEventListener('click', () => {
   clearDetail();
@@ -701,7 +726,7 @@ el('library').addEventListener('click', event => {
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
   if (sidebarMedia.matches && !workspace.classList.contains('folded')) closeMobileSidebar();
-  else if (!el('inspector-panel').hidden) closeInspector();
+  else closePanel();
 });
 sidebarMedia.addEventListener('change', () => setSidebarFolded(sidebarMedia.matches || desktopFolded));
 setSidebarFolded(sidebarMedia.matches || desktopFolded);

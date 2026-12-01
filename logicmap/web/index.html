@@ -54,6 +54,7 @@
             <span id="status" class="status"></span>
             <button type="button" class="quiet" id="export-md" hidden>MD 내보내기</button>
             <button type="button" class="quiet" id="inspector-toggle" aria-controls="inspector-panel" aria-expanded="false">주장 비교</button>
+            <button type="button" class="quiet" id="chat-toggle" aria-controls="chat-panel" aria-expanded="false" hidden>대화</button>
           </div>
           <p id="export-error" role="status" class="feedback" hidden></p>
           <div class="job-feedback">
@@ -172,13 +173,21 @@
                 </div>
               </div>
             </aside>
+
+            <aside id="chat-panel" class="inspector" aria-labelledby="chat-heading" hidden>
+              <header class="inspector-head">
+                <h2 id="chat-heading" tabindex="-1">대화</h2>
+                <button id="chat-close" class="quiet" type="button" aria-label="대화 패널 닫기" title="대화 패널 닫기">×</button>
+              </header>
+              <p id="chat-empty">아직 이 논문에 대한 질문이 없어요.</p>
+              <section id="answer" aria-label="프롬프트 결과" hidden>
+                <div id="answer-history"></div>
+                <p id="answer-question"></p>
+                <p id="answer-text"></p>
+                <div id="answer-sources"></div>
+              </section>
+            </aside>
           </div>
-          <section id="answer" aria-label="프롬프트 결과" hidden>
-            <div id="answer-history"></div>
-            <p id="answer-question"></p>
-            <p id="answer-text"></p>
-            <div id="answer-sources"></div>
-          </section>
         </div>
 
         <div class="composer-dock">
@@ -194,7 +203,7 @@
               <button id="send-prompt" type="submit" aria-label="보내기" title="보내기"><span class="send-arrow" aria-hidden="true"></span></button>
             </div>
           </form>
-          <p id="composer-status" role="status"></p>
+          <p id="composer-status" role="status" tabindex="0"></p>
         </div>
       </section>
     </main>

@@ -19,7 +19,7 @@ function answerText(question) {
   }
 }
 
-export function createComposer({request, upload, requireLogin, displayError}) {
+export function createComposer({request, upload, requireLogin, displayError, openChat}) {
   let documentId = null;
   let selectedFile = null;
   let sending = false;
@@ -61,8 +61,12 @@ export function createComposer({request, upload, requireLogin, displayError}) {
     el('answer-question').textContent = latest?.prompt ?? '';
     el('answer-text').textContent = latest ? answerText(latest) : '';
     el('answer-sources').replaceChildren(...sourceList(latest?.sources ?? []));
+    const historyList = el('answer-history');
+    const expanded = new Set([...historyList.querySelectorAll('details[open]')].map(item => item.dataset.questionId));
     const entries = previous.map(record => {
       const entry = document.createElement('details');
+      entry.dataset.questionId = record.questionId;
+      entry.open = expanded.has(record.questionId);
       const heading = document.createElement('summary');
       heading.textContent = record.prompt;
       const answer = document.createElement('p');
@@ -70,7 +74,7 @@ export function createComposer({request, upload, requireLogin, displayError}) {
       entry.append(heading, answer, ...sourceList(record.sources ?? []));
       return entry;
     });
-    el('answer-history').replaceChildren(...entries);
+    historyList.replaceChildren(...entries);
   }
 
   async function loadHistory() {
@@ -161,6 +165,7 @@ export function createComposer({request, upload, requireLogin, displayError}) {
           status('업로드 완료');
         }
       } else {
+        openChat();
         status('질문을 보내고 있어요…');
         const record = await request('/documents/' + encodeURIComponent(documentId) + '/questions', {
           method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -170,7 +175,12 @@ export function createComposer({request, upload, requireLogin, displayError}) {
         prompt.value = '';
         status('');
         renderHistory([record, ...history.filter(item => item.questionId !== record.questionId)]);
-        el('answer').scrollIntoView({block: 'nearest'});
+        const panel = el('chat-panel');
+        if (!panel.hidden) {
+          const top = el('answer-question').getBoundingClientRect().top;
+          const header = panel.querySelector('.inspector-head').getBoundingClientRect();
+          panel.scrollTop += top - header.bottom - 8;
+        }
         await loadHistory();
       }
     } catch (error) {
