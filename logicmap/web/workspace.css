@@ -527,3 +527,26 @@ dialog input, dialog textarea {
   .composer-dock { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
   #prompt { font-size: 16px; }
 }
+
+.menu-tools { display: grid; gap: 4px; margin-block: 10px; }
+.menu-tools button { width: 100%; margin: 0 !important; text-align: left; padding: 7px 12px; border-radius: 8px; }
+.menu-tools .rail-button { display: block; height: auto; }
+.menu-tools .rail-button span { display: none; }
+#start-actions { position: absolute; inset: 0; display: flex; gap: 12px; justify-content: center; align-items: center; pointer-events: none; }
+#start-actions button { pointer-events: auto; }
+@media (min-width: 834px) {
+  body { display: block; }
+  .rail { position: fixed; inset: 8px auto auto 8px; background: transparent; border: 0; padding: 0; z-index: 12; }
+  .workspace, .workspace.folded { display: block; height: 100%; }
+  .library { position: fixed; inset: 56px auto 12px 8px; width: 285px; z-index: 10; border: 1px solid var(--line); border-radius: 14px; }
+  .document-workspace { height: 100%; position: relative; }
+  .document-header { position: absolute; z-index: 4; top: 8px; left: 60px; max-width: calc(100% - 84px); padding: 3px 12px; background: var(--surface); border-radius: 12px; }
+  .workspace-scroll { grid-row: 2; padding: 0; }
+  .reading-layout, .reading-layout:has(> .inspector:not([hidden])) { position: relative; display: block; max-width: none; }
+  .map-panel { height: 100%; border: 0; border-radius: 0; grid-template-rows: minmax(0, 1fr) auto auto; }
+  .canvas-caption { top: 66px; }
+  .reading-layout .inspector { position: absolute; z-index: 5; inset: 60px 12px 14px auto; width: min(390px, 40%); }
+  .reading-layout.source-wide .inspector { width: min(640px, 50%); }
+  #note-reader { padding: 76px 32px; }
+  #landing-composer-slot { display: none; }
+}

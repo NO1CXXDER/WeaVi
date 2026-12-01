@@ -335,7 +335,7 @@ function resetView(id, session = null) {
   el('note-content').textContent = '';
   el('note-reader').hidden = !isNote;
   el('graph-reader').hidden = isNote;
-  if (hasPaper) setPanel('chat');
+  el('start-actions').hidden = Boolean(selected);
   el('node-library').hidden = isNote;
   el('export-md').hidden = !selected;
   el('export-md').disabled = false;
@@ -344,7 +344,7 @@ function resetView(id, session = null) {
   message('job-error', '');
   el('retry').hidden = true;
   el('graph-stats').textContent = '';
-  message('graph-message', id ? '문서를 불러오는 중…' : '논리 지도를 보려면 문서를 업로드하세요.');
+  message('graph-message', id ? '문서를 불러오는 중…' : '');
   renderDocuments();
   applyFilters();
 }
@@ -576,6 +576,7 @@ el('new-paper-session').addEventListener('click', () => {
   sessionDialog.open(projects?.find(project => project.projectId === activeSession?.projectId));
 });
 
+el('first-upload').onclick = () => el('upload').click();
 el('upload').addEventListener('click', () => el('file').click());
 el('file').addEventListener('change', () => upload(el('file').files[0]));
 el('dropzone').addEventListener('dragover', event => {
@@ -794,7 +795,7 @@ function setSidebarFolded(folded) {
   el('drawer-shade').hidden = folded || !sidebarMedia.matches;
 }
 function closeMobileSidebar() {
-  if (sidebarMedia.matches && !workspace.classList.contains('folded')) {
+  if (!workspace.classList.contains('folded')) {
     setSidebarFolded(true);
     sidebarToggle.focus({preventScroll:true});
   }
@@ -809,11 +810,11 @@ sidebarToggle.addEventListener('click', () => {
 });
 el('drawer-shade').addEventListener('click', closeMobileSidebar);
 el('library').addEventListener('click', event => {
-  if (event.target.closest('.document, .node-option, .session-option')) closeMobileSidebar();
+  if (event.target.closest('.document, .node-option, .session-option, .menu-tools button')) closeMobileSidebar();
 });
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
-  if (sidebarMedia.matches && !workspace.classList.contains('folded')) closeMobileSidebar();
+  if (!workspace.classList.contains('folded')) closeMobileSidebar();
   else closePanel();
 });
 sidebarMedia.addEventListener('change', () => setSidebarFolded(sidebarMedia.matches || desktopFolded));

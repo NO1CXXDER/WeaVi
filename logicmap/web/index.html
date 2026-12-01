@@ -16,12 +16,8 @@
       <button id="sidebar-toggle" class="rail-button" type="button" aria-controls="library" aria-expanded="false" aria-label="사이드바 펼치기" title="사이드바 펼치기">
         <span class="panel-icon" aria-hidden="true"></span>
       </button>
-      <button id="new-note" class="rail-button" type="button" aria-label="노트 작성" title="노트 작성">
-        <span class="compose-icon" aria-hidden="true"></span>
-      </button>
-      <button id="account" class="rail-button" type="button" aria-label="접근 설정" title="접근 설정">
-        <span class="key-icon" aria-hidden="true"></span>
-      </button>
+
+
     </nav>
 
     <main class="workspace folded">
@@ -34,6 +30,15 @@
           <input type="file" id="file" accept=".pdf,.md,.txt" hidden />
           <small>PDF · MD · TXT 파일을 여기로 드래그</small>
         </div>
+        <div class="menu-tools"><button id="new-note" class="rail-button" type="button" aria-label="노트 작성" title="노트 작성">
+        <span class="compose-icon" aria-hidden="true"></span>
+      노트 작성</button>
+<button id="account" class="rail-button" type="button" aria-label="접근 설정" title="접근 설정">
+        <span class="key-icon" aria-hidden="true"></span>
+      접근 설정</button>
+<button type="button" class="quiet" id="export-md" hidden>MD 내보내기</button>
+<button type="button" class="quiet" id="inspector-toggle" aria-controls="inspector-panel" aria-expanded="false">주장 비교</button>
+<button type="button" class="quiet" id="chat-toggle" aria-controls="chat-panel" aria-expanded="false" hidden>대화</button></div>
         <p id="upload-feedback" role="status" class="feedback"></p>
         <nav class="library-group" aria-labelledby="projects-heading">
           <div class="library-heading">
@@ -70,9 +75,9 @@
             <span class="header-divider" aria-hidden="true">/</span>
             <h1 id="doc-title">문서를 선택하세요</h1>
             <span id="status" class="status"></span>
-            <button type="button" class="quiet" id="export-md" hidden>MD 내보내기</button>
-            <button type="button" class="quiet" id="inspector-toggle" aria-controls="inspector-panel" aria-expanded="false">주장 비교</button>
-            <button type="button" class="quiet" id="chat-toggle" aria-controls="chat-panel" aria-expanded="false" hidden>대화</button>
+
+
+
           </div>
           <p id="export-error" role="status" class="feedback" hidden></p>
           <div class="job-feedback">
@@ -95,6 +100,7 @@
                   <span class="live-dot" aria-hidden="true"></span
                   ><b>3D 논리 지도</b><small id="graph-stats"></small>
                 </div>
+                <div id="start-actions" hidden><button class="primary" id="first-upload">논문 분석하기</button></div>
                 <p id="graph-message" class="graph-message" role="status"></p>
                 <div class="map-actions" aria-label="지도 배율">
                   <button
