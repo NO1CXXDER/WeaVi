@@ -163,18 +163,21 @@ export function createGraph(container, onSelect, kindNames) {
     pen.lineWidth = 1;
 
     const boxes = tagBoxes;
-    const claimsVisible = shown.some(node => node.kind === "claim");
-    const ranked = shown.filter(node => selected ? inSelection(node) : !claimsVisible || node.kind === "claim")
-      .sort((a, b) => Number(b.id === selected) - Number(a.id === selected) ||
-        Number(b.kind === "claim") - Number(a.kind === "claim") || b.degree - a.degree);
-    for (const button of buttons.values()) button.hidden = true;
+    const focused = document.activeElement;
+    const placed = new Set();
+    function priority(node) {
+      if (node.id === selected) return 4;
+      if (buttons.get(node.id) === focused) return 3;
+      if (neighbors.get(selected)?.has(node.id)) return 2;
+      return node.kind === "claim" ? 1 : 0;
+    }
+    const ranked = shown.sort((a, b) => priority(b) - priority(a) || b.degree - a.degree);
     for (const node of ranked) {
       const p = project(node);
       if (p.x < 0 || p.x > width || p.y < 0 || p.y > height) continue;
-      const active = node.id === selected;
-      const maxWidth = Math.min(300, Math.max(160, width * .43), width - 16);
-      const w = Math.min(maxWidth, node.labelWidth);
-      const h = node.labelWidth > maxWidth ? 50 : 29;
+      const button = buttons.get(node.id);
+      const w = Math.min(width - 8, node.labelWidth);
+      const h = 26;
       const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
       const positions = [
         [p.x + 12, p.y - h/2], [p.x - w - 12, p.y - h/2],
@@ -182,14 +185,15 @@ export function createGraph(container, onSelect, kindNames) {
       ].map(([x, y]) => ({x: clamp(x, 4, width-w-4), y: clamp(y, 4, height-h-4), w, h}));
       const position = positions.find(pos => !boxes.some(b =>
         pos.x < b.x+b.w+3 && pos.x+w+3 > b.x && pos.y < b.y+b.h+2 && pos.y+h+2 > b.y));
-      if (!position && !active) continue;
+      if (!position && node.id !== selected && button !== focused) continue;
       const box = position || positions[0];
-      const button = buttons.get(node.id);
-      button.hidden = false;
+      placed.add(button);
       button.style.transform = `translate(${Math.round(box.x)}px, ${Math.round(box.y)}px)`;
       button.style.width = `${w}px`;
       boxes.push(box);
     }
+    // Only remove labels that dropped out of view; a repaint must preserve keyboard focus.
+    for (const button of buttons.values()) button.hidden = !placed.has(button);
   }
 
   function repaint() {
@@ -338,13 +342,12 @@ export function createGraph(container, onSelect, kindNames) {
         button.type = "button";
         button.className = "map-label";
         button.dataset.kind = n.kind;
-        button.textContent = kindNames[n.kind] ? kindNames[n.kind] + " · " + n.text : n.text;
-        button.title = button.textContent;
-        button.tabIndex = -1; // The external node list provides full keyboard navigation.
+        button.textContent = n.shortLabel || kindNames[n.kind] || n.kind;
+        button.hidden = true;
         button.setAttribute("aria-pressed", "false");
         button.addEventListener("click", () => onSelect(n.id));
         pen.font = (n.kind === "claim" ? "600 14px " : "400 13px ") + style.fontFamily;
-        n.labelWidth = Math.ceil(pen.measureText(button.textContent.slice(0, 130)).width) + 16;
+        n.labelWidth = Math.ceil(pen.measureText(button.textContent).width) + 16;
         labels.append(button);
         buttons.set(n.id, button);
       }

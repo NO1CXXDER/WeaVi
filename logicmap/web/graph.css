@@ -19,7 +19,7 @@
   top: 0;
   left: 0;
   margin: 0;
-  padding: 4px 7px;
+  padding: 2px 7px;
   border: 1px solid transparent;
   border-radius: 5px;
   color: var(--ink);
@@ -61,13 +61,6 @@
   color: var(--ink-muted);
   font-size: 17px;
   line-height: 1.47;
-}
-.logicmap-graph .map-label:not([hidden]) {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 .logicmap-graph .plane-tag {
   position: absolute;

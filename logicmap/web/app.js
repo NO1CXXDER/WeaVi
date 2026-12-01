@@ -27,6 +27,18 @@ const jobErrors = {
 const emptyGraph = () => ({ nodes: [], edges: [] });
 const sessionKey = 'logicmap.session-token';
 
+function numberNodes(nodes) {
+  const counts = new Map();
+  const sourceOrder = [...nodes].sort((a, b) =>
+    a.anchor.page - b.anchor.page || a.anchor.charStart - b.anchor.charStart ||
+    a.anchor.charEnd - b.anchor.charEnd || a.id.localeCompare(b.id));
+  return sourceOrder.map(node => {
+    const number = (counts.get(node.kind) ?? 0) + 1;
+    counts.set(node.kind, number);
+    return {...node, shortLabel: (kinds[node.kind] ?? node.kind) + ' ' + number};
+  });
+}
+
 let token = '';
 let documents = [];
 let projects = null;
@@ -168,9 +180,8 @@ function renderOverview(visible) {
   const items = nodes.map(node => {
     const item = button('overview-node', () => selectNode(node.id));
     item.dataset.nodeId = node.id;
-    const meta = ['p. ' + node.anchor.page];
+    const meta = [node.shortLabel, 'p. ' + node.anchor.page];
     if (node.kind === 'claim') meta.push('지지 근거 ' + (support.get(node.id)?.size ?? 0) + '개');
-    else meta.push(kinds[node.kind]);
     item.append(span('overview-meta', meta.join(' · ')), span('overview-text', node.text));
     return item;
   });
@@ -210,7 +221,7 @@ function applyFilters() {
     item.dataset.kind = node.kind;
     item.dataset.nodeId = node.id;
     if (node.id === selectedId) item.setAttribute('aria-current', 'true');
-    item.append(span('kind-dot', ''), span('node-label', node.text));
+    item.append(span('kind-dot', ''), span('node-label', node.shortLabel + ' · ' + node.text));
     return item;
   });
   el('node-list').replaceChildren(...items);
@@ -241,7 +252,7 @@ function centerSourceMark(source, mark) {
 async function selectNode(id) {
   const node = graph.nodes.find(item => item.id === id);
   if (!node) return;
-  const moveFocus = document.activeElement?.matches('.overview-node, .connection');
+  const moveFocus = document.activeElement?.matches('.map-label, .overview-node, .connection');
   if (!selectedId || node.kind === 'claim') overviewOrigin = node.id;
   clearDetail();
   setPanel('inspector');
@@ -250,7 +261,7 @@ async function selectNode(id) {
   const input = el('layers').querySelector('input[value="' + node.level + '"]');
   if (input) input.checked = true;
   el('inspector-title').textContent = '선택한 노드';
-  message('node-kind', kinds[node.kind] ?? node.kind);
+  message('node-kind', node.shortLabel);
   el('node-kind').dataset.kind = node.kind;
   message('node-summary', node.text);
   const related = el('related-section');
@@ -267,6 +278,7 @@ async function selectNode(id) {
     highlight(detail.pageText, detail.anchor);
     const supportRank = c => Number(node.kind === 'claim' && c.kind === 'evidence' && c.direction === 'incoming' && c.relation === 'supports');
     const connections = [...detail.connections].sort((a, b) => supportRank(b) - supportRank(a));
+    const shortLabels = new Map(graph.nodes.map(node => [node.id, node.shortLabel]));
     const labels = new Set(connections.map(c => connectionLabel(node.kind, c)));
     el('connections-heading').textContent = labels.size === 1 ? [...labels][0] : '연결된 노드';
     el('connections-count').textContent = detail.connections.length;
@@ -274,7 +286,8 @@ async function selectNode(id) {
       const item = button('connection', () => selectNode(connection.nodeId));
       item.dataset.kind = connection.kind;
       if (labels.size > 1) item.append(span('relation', connectionLabel(node.kind, connection)));
-      item.append(span('node-label', connection.text));
+      const label = shortLabels.get(connection.nodeId);
+      item.append(span('node-label', label ? label + ' · ' + connection.text : connection.text));
       return item;
     }));
   } catch (error) {
@@ -371,7 +384,7 @@ async function syncDocument(doc) {
     const data = await request('/documents/' + encodeURIComponent(doc.documentId) + '/graph', { signal });
     if (!current()) return;
     graphVersion = version;
-    graph = data;
+    graph = {...data, nodes: numberNodes(data.nodes)};
     clearDetail();
     graphView?.setData(graph);
     el('graph-stats').textContent = '노드 ' + graph.nodes.length + ' · 관계 ' + graph.edges.length;
