@@ -1,5 +1,6 @@
 import { createComposer } from './composer.js';
 import { createLibrary } from './library.js';
+import { createSessionDialog } from './session-dialog.js';
 
 const el = id => document.getElementById(id);
 const states = { uploaded: '대기 중', parsing: '본문 읽는 중', extracting: '논리 추출 중', done: '완료', failed: '실패' };
@@ -29,6 +30,9 @@ const sessionKey = 'logicmap.session-token';
 let token = '';
 let documents = [];
 let projects = null;
+let sessions = [];
+let activeSession = null;
+const lastSessionKey = 'lovis.active-session';
 let documentId = null;
 let job = null;
 let graph = emptyGraph();
@@ -95,6 +99,8 @@ async function requestResponse(path, options = {}, credential = token) {
       clearTimeout(timer);
       documents = [];
       projects = null;
+      sessions = [];
+      sessionDialog.reset();
       library.reset();
       resetView(null);
       openAuth('토큰을 다시 입력하세요.');
@@ -102,7 +108,11 @@ async function requestResponse(path, options = {}, credential = token) {
     const reasons = {
       401: '토큰이 올바르지 않습니다.', 404: '요청한 항목을 찾을 수 없습니다.',
       409: path.endsWith('/questions') ? '문서 본문이 준비되면 질문할 수 있어요.' : '작업 상태가 바뀌었습니다.', 413: '최대 크기 20 MiB를 초과했습니다.',
-      415: 'PDF, Markdown, 텍스트 파일을 선택하세요.', 422: path.startsWith('/projects') ? '프로젝트 이름은 한 줄로 1~200자까지 입력하세요.' : path.endsWith('/questions') ? '질문은 1~2000자로 입력하세요.' : path === '/notes' ? '제목과 본문을 확인하세요.' : '파일 형식과 내용을 확인하세요.',
+      415: 'PDF, Markdown, 텍스트 파일을 선택하세요.',
+      422: path.endsWith('/questions') ? '질문은 1~2000자로 입력하세요.'
+        : path.startsWith('/sessions') ? '대화 이름과 선택한 논문을 확인하세요.'
+        : path.startsWith('/projects') ? '프로젝트 이름은 한 줄로 1~200자까지 입력하세요.'
+        : path === '/notes' ? '제목과 본문을 확인하세요.' : '파일 형식과 내용을 확인하세요.',
       503: '서버 설정과 연결 상태를 확인하세요.',
     };
     throw new Error(reasons[response.status] ?? '요청을 처리하지 못했습니다.');
@@ -120,7 +130,7 @@ function displayError(error) {
 }
 
 function renderDocuments() {
-  library.render(documents, documentId, projects);
+  library.render({documents, projects, sessions, documentId, sessionId: activeSession?.sessionId ?? null});
 }
 
 function clearDetail() {
@@ -275,7 +285,17 @@ async function selectNode(id) {
   }
 }
 
-function resetView(id) {
+function setSession(session) {
+  const changed = activeSession?.sessionId !== session?.sessionId;
+  activeSession = session;
+  if (!changed) return;
+  try {
+    if (session) sessionStorage.setItem(lastSessionKey, session.sessionId);
+    else sessionStorage.removeItem(lastSessionKey);
+  } catch { /* Session selection is still available in memory. */ }
+}
+
+function resetView(id, session = null) {
   viewRequest.abort();
   viewRequest = new AbortController();
   documentId = id;
@@ -292,7 +312,8 @@ function resetView(id) {
   loadedNoteId = null;
   setPanel(null);
   panelScroll.inspector = panelScroll.chat = 0;
-  composer.openDocument(selected);
+  setSession(session);
+  composer.openDocument(selected, session);
   const hasPaper = Boolean(selected && !isNote);
   el('inspector-toggle').hidden = !hasPaper;
   el('chat-toggle').hidden = !hasPaper;
@@ -361,29 +382,51 @@ async function syncDocument(doc) {
   }
 }
 
-function openDocument(doc) {
-  if (doc.documentId !== documentId) resetView(doc.documentId);
+function openDocument(doc, session = null) {
+  if (doc.documentId !== documentId) {
+    resetView(doc.documentId, session);
+  } else {
+    const changed = activeSession?.sessionId !== session?.sessionId;
+    setSession(session);
+    composer.openDocument(doc, session);
+    if (changed) {
+      panelScroll.chat = 0;
+      el('chat-scroll').scrollTop = 0;
+    }
+    renderDocuments();
+  }
   return syncDocument(doc);
 }
 
+function openSession(session) {
+  const paper = documents.find(d => d.documentId === session.documentId);
+  if (!paper) return;
+  const opened = openDocument(paper, session);
+  setPanel('chat');
+  return opened;
+}
+
+function defaultSessionFor(doc) {
+  return sessions.find(s => s.documentId === doc.documentId && s.isDefault) ?? null;
+}
+
 async function syncLibraryView() {
-  renderDocuments();
-  const visible = library.visibleDocuments(documents);
-  const doc = visible.find(item => item.documentId === documentId)
-    ?? visible.find(item => item.state === 'done') ?? visible[0];
-  if (doc) await openDocument(doc);
+  const doc = documents.find(item => item.documentId === documentId)
+    ?? documents.find(item => item.state === 'done') ?? documents[0];
+  if (doc) await openDocument(doc, sessions.find(s => s.sessionId === activeSession?.sessionId) ?? null);
   else if (documentId !== null) resetView(null);
+  else renderDocuments();
 }
 
 function fetchLibrary(options, credential) {
-  return Promise.all([request('/documents', options, credential), request('/projects', options, credential)]);
+  return Promise.all(['/documents', '/projects', '/sessions'].map(path => request(path, options, credential)));
 }
 
 async function refresh() {
   const revision = ++listRevision;
   const result = await fetchLibrary();
   if (revision !== listRevision || !token) return;
-  [documents, projects] = result;
+  [documents, projects, sessions] = result;
   await syncLibraryView();
 }
 
@@ -412,11 +455,17 @@ async function connect(credential) {
   clearTimeout(timer);
   ++listRevision;
   remember(credential);
-  [documents, projects] = result;
+  [documents, projects, sessions] = result;
+  let restored;
+  try {
+    const savedId = sessionStorage.getItem(lastSessionKey);
+    restored = sessions.find(s => s.sessionId === savedId);
+  } catch { /* A new tab starts on its first available document. */ }
   resetView(null);
   el('auth-dialog').close();
   el('token').value = '';
-  await syncLibraryView();
+  if (restored) await openSession(restored);
+  else await syncLibraryView();
   clearTimeout(timer);
   if (token === credential) timer = setTimeout(poll, 1500);
 }
@@ -445,14 +494,12 @@ el('auth-dialog').addEventListener('cancel', event => {
 });
 el('auth-dialog').addEventListener('close', () => { el('token').value = ''; });
 
-async function uploadFile(file, analysisFocus = '') {
+async function uploadFile(file, analysisFocus = '', showPaper = true) {
   if (uploading) throw new Error('진행 중인 업로드가 끝나면 다시 시도하세요.');
   const credential = token;
   const signal = viewRequest.signal;
-  const projectId = library.projectId();
   const body = new FormData();
   body.append('file', file);
-  if (projectId) body.append('projectId', projectId);
   if (analysisFocus) body.append('analysisFocus', analysisFocus);
   uploading = true;
   el('upload').disabled = true;
@@ -466,13 +513,13 @@ async function uploadFile(file, analysisFocus = '') {
     const paper = {
       documentId: result.documentId, jobId: result.jobId, title: file.name,
       type: file.name.split('.').pop().toLowerCase(), state: 'uploaded',
-      projectId,
     };
     documents = [paper, ...documents.filter(doc => doc.documentId !== paper.documentId)];
-    if (!signal.aborted && library.visibleDocuments([paper]).length) await openDocument(paper);
+    if (showPaper && !signal.aborted) await openDocument(paper);
     else renderDocuments();
     clearTimeout(timer);
     if (credential === token) timer = setTimeout(poll, 0);
+    return paper;
   } finally {
     uploading = false;
     el('upload').disabled = false;
@@ -494,10 +541,26 @@ async function upload(file) {
 const composer = createComposer({
   request, upload: uploadFile, requireLogin, displayError,
   openChat: () => setPanel('chat'),
+  onQuestionSaved: () => { clearTimeout(timer); timer = setTimeout(poll, 0); },
 });
 
+const sessionDialog = createSessionDialog({
+  request, requireLogin, displayError,
+  papers: () => documents.filter(doc => doc.type !== 'note'),
+  selectedPaperId: () => documentId,
+  upload: file => uploadFile(file, '', false),
+  onCreate: session => {
+    ++listRevision;
+    sessions = [session, ...sessions.filter(s => s.sessionId !== session.sessionId)];
+    return openSession(session);
+  },
+});
 const library = createLibrary({
-  request, refresh, openDocument, onScopeChange: syncLibraryView, requireLogin, states, displayError,
+  request, refresh, openDocument: doc => openDocument(doc, defaultSessionFor(doc)),
+  openSession, newSession: project => sessionDialog.open(project), requireLogin, states, displayError,
+});
+el('new-paper-session').addEventListener('click', () => {
+  sessionDialog.open(projects?.find(project => project.projectId === activeSession?.projectId));
 });
 
 el('upload').addEventListener('click', () => el('file').click());
@@ -534,14 +597,13 @@ el('note-form').addEventListener('submit', async event => {
   if (el('save-note').disabled) return;
   const credential = token;
   const signal = viewRequest.signal;
-  const projectId = library.projectId();
   el('save-note').disabled = el('cancel-note').disabled = true;
   el('note-title').readOnly = el('note-body').readOnly = true;
   message('note-error', '');
   try {
     const note = await request('/notes', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, body, projectId }),
+      body: JSON.stringify({ title, body }),
     });
     if (credential !== token) return;
     el('note-form').reset();
@@ -550,10 +612,9 @@ el('note-form').addEventListener('submit', async event => {
     ++listRevision;
     const item = {
       documentId: note.documentId, title: note.title, type: 'note', jobId: null, state: null,
-      projectId,
     };
     documents = [item, ...documents.filter(doc => doc.documentId !== item.documentId)];
-    if (!signal.aborted && library.visibleDocuments([item]).length) {
+    if (!signal.aborted) {
       resetView(note.documentId);
       el('note-content').textContent = note.body;
       loadedNoteId = note.documentId;
@@ -735,7 +796,7 @@ sidebarToggle.addEventListener('click', () => {
 });
 el('drawer-shade').addEventListener('click', closeMobileSidebar);
 el('library').addEventListener('click', event => {
-  if (event.target.closest('.document, .node-option')) closeMobileSidebar();
+  if (event.target.closest('.document, .node-option, .session-option')) closeMobileSidebar();
 });
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;

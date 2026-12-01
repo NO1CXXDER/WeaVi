@@ -19,8 +19,9 @@ function answerText(question) {
   }
 }
 
-export function createComposer({request, upload, requireLogin, displayError, openChat}) {
-  let documentId = null;
+export function createComposer({request, upload, requireLogin, displayError, openChat, onQuestionSaved}) {
+  let documentId;
+  let sessionId = null;
   let selectedFile = null;
   let sending = false;
   let view = new AbortController();
@@ -42,6 +43,7 @@ export function createComposer({request, upload, requireLogin, displayError, ope
 
   function update() {
     prompt.placeholder = selectedFile ? '지도에서 집중할 분석 주제 (선택)' :
+      sessionId ? '이 대화에서 논문에 대해 물어보세요' :
       documentId ? '이 논문에 대해 물어보세요' : '논문을 첨부하고 분석 주제를 입력하세요';
     prompt.disabled = sending;
     el('attach').disabled = sending;
@@ -78,13 +80,18 @@ export function createComposer({request, upload, requireLogin, displayError, ope
     historyList.replaceChildren(...entries);
   }
 
+  function questionsPath() {
+    const owner = sessionId ? '/sessions/' + encodeURIComponent(sessionId) : '/documents/' + encodeURIComponent(documentId);
+    return owner + '/questions';
+  }
+
   async function loadHistory() {
     clearTimeout(pollTimer);
     const signal = view.signal;
     const sequence = ++revision;
     if (!documentId) return;
     try {
-      const records = await request('/documents/' + encodeURIComponent(documentId) + '/questions', {signal});
+      const records = await request(questionsPath(), {signal});
       if (signal.aborted || sequence !== revision) return;
       if (historyError) status('');
       historyError = false;
@@ -100,11 +107,20 @@ export function createComposer({request, upload, requireLogin, displayError, ope
     }
   }
 
-  function openDocument(doc) {
+  function openDocument(doc, session = null) {
+    const nextDocument = doc && doc.type !== 'note' ? doc.documentId : null;
+    const activeSession = nextDocument && session?.documentId === nextDocument ? session : null;
+    const nextSession = activeSession?.sessionId ?? null;
+    el('chat-heading').textContent = activeSession?.title ?? '대화';
+    el('chat-heading').title = activeSession?.title ?? '';
+    el('chat-empty').textContent = activeSession ? '이 대화의 첫 질문을 입력하세요.' : '아직 이 논문에 대한 질문이 없어요.';
+    if (documentId === nextDocument && sessionId === nextSession) return;
     view.abort();
     view = new AbortController();
     clearTimeout(pollTimer);
-    documentId = doc && doc.type !== 'note' ? doc.documentId : null;
+    documentId = nextDocument;
+    sessionId = nextSession;
+    sending = false;
     const slot = el(documentId ? 'chat-composer-slot' : 'landing-composer-slot');
     if (dock.parentElement !== slot) slot.append(dock);
     prompt.value = '';
@@ -170,8 +186,8 @@ export function createComposer({request, upload, requireLogin, displayError, ope
       } else {
         openChat();
         status('질문을 보내고 있어요…');
-        const record = await request('/documents/' + encodeURIComponent(documentId) + '/questions', {
-          method: 'POST', headers: {'Content-Type': 'application/json'},
+        const record = await request(questionsPath(), {
+          method: 'POST', signal, headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({prompt: text}),
         });
         if (signal.aborted) return;
@@ -184,13 +200,15 @@ export function createComposer({request, upload, requireLogin, displayError, ope
           const thread = el('chat-scroll');
           thread.scrollTop += top - thread.getBoundingClientRect().top - 8;
         }
-        await loadHistory();
+        await Promise.all([loadHistory(), onQuestionSaved?.()]);
       }
     } catch (error) {
       if (!signal.aborted) status(displayError(error));
     } finally {
-      sending = false;
-      update();
+      if (!signal.aborted) {
+        sending = false;
+        update();
+      }
     }
   });
   return {openDocument};

@@ -1,6 +1,5 @@
 const el = id => document.getElementById(id);
 const sortKey = 'lovis.library.sort';
-const scopeKey = 'lovis.library.scope';
 const dateFormatter = new Intl.DateTimeFormat('ko-KR', {year: 'numeric', month: '2-digit', day: '2-digit'});
 
 function readPreference(storage, key, fallback) {
@@ -36,38 +35,24 @@ function span(className, text) {
   return result;
 }
 
-export function createLibrary({request, refresh, openDocument, onScopeChange, requireLogin, displayError, states}) {
-  let documents = [], projects = [], currentId = null;
-  let scope = readPreference('sessionStorage', scopeKey, 'all');
+export function createLibrary({request, refresh, openDocument, openSession, newSession, requireLogin, displayError, states}) {
+  let view = {documents: [], projects: [], sessions: [], documentId: null, sessionId: null};
+  const expanded = new Set();
   let sort = readPreference('localStorage', sortKey, 'newest') === 'oldest' ? 'oldest' : 'newest';
-  let listKey, editor = null, saving = false, pendingScope = null;
+  let listKey, editor = null, saving = false;
   const dialog = el('library-dialog');
   el('document-sort').value = sort;
 
-  function projectId() {
-    return scope === 'all' || scope === 'unassigned' ? null : scope;
-  }
-
-  function visibleDocuments(items) {
-    const scoped = items.filter(doc => scope === 'all' || (doc.projectId ?? null) === projectId());
+  function sortedDocuments(items) {
+    const ordered = items.slice();
     // The API supplies newest inserts first even when timestamps tie.
-    if (sort === 'oldest') scoped.reverse();
-    return scoped.sort((a, b) => {
+    if (sort === 'oldest') ordered.reverse();
+    return ordered.sort((a, b) => {
       const at = timestamp(a.createdAt), bt = timestamp(b.createdAt);
       if (!Number.isFinite(at)) return Number.isFinite(bt) ? 1 : 0;
       if (!Number.isFinite(bt)) return -1;
       return sort === 'oldest' ? at - bt : bt - at;
     });
-  }
-
-  function changeScope(value) {
-    pendingScope = null;
-    if (value === scope) return;
-    scope = value;
-    savePreference('sessionStorage', scopeKey, scope);
-    el('library-feedback').textContent = '';
-    render(documents, currentId, projects);
-    onScopeChange();
   }
 
   function action(className, title, handler) {
@@ -78,35 +63,57 @@ export function createLibrary({request, refresh, openDocument, onScopeChange, re
     return button;
   }
 
-  function projectRow(id, name, project) {
+  function sessionRow(session) {
     const row = document.createElement('div');
     row.className = 'library-row';
-    const item = control('project-option', '', () => changeScope(id));
-    item.dataset.scope = id;
-    item.title = name;
-    if (scope === id) item.setAttribute('aria-current', 'true');
-    if (project) {
-      const icon = span('folder-icon', '');
-      icon.setAttribute('aria-hidden', 'true');
-      item.append(icon);
-    }
-    item.append(span('project-name', name));
-    row.append(item);
-    if (project) {
-      const more = action('project-manage', name + ' 프로젝트 관리', () => edit('rename', project));
-      more.dataset.projectId = id;
-      row.append(more);
-    }
+    const item = control('session-option', session.title, () => openSession(session));
+    item.dataset.sessionId = session.sessionId;
+    item.title = session.title;
+    if (view.sessionId === session.sessionId) item.setAttribute('aria-current', 'true');
+    const more = action('session-manage', session.title + ' 대화 관리', () => edit('session', session));
+    more.dataset.sessionId = session.sessionId;
+    row.append(item, more);
     return row;
   }
 
-  function documentRow(doc, duplicateTitle) {
+  function projectFolder(project, sessions) {
+    const folder = document.createElement('div');
     const row = document.createElement('div');
     row.className = 'library-row';
+    const children = document.createElement('div');
+    children.className = 'project-sessions';
+    children.id = 'project-sessions-' + project.projectId;
+    children.hidden = !expanded.has(project.projectId);
+    const item = control('project-option', '', () => {
+      children.hidden = !children.hidden;
+      item.setAttribute('aria-expanded', String(!children.hidden));
+      if (children.hidden) expanded.delete(project.projectId);
+      else expanded.add(project.projectId);
+    });
+    item.dataset.projectId = project.projectId;
+    item.title = project.name;
+    item.setAttribute('aria-controls', children.id);
+    item.setAttribute('aria-expanded', String(!children.hidden));
+    const icon = span('folder-icon', '');
+    icon.setAttribute('aria-hidden', 'true');
+    item.append(icon, span('project-name', project.name));
+    const create = action('session-new', project.name + '에서 새 대화', () => newSession(project));
+    create.textContent = '+';
+    create.dataset.projectId = project.projectId;
+    const more = action('project-manage', project.name + ' 프로젝트 관리', () => edit('rename', project));
+    more.dataset.projectId = project.projectId;
+    row.append(item, create, more);
+    children.append(...sessions.map(sessionRow));
+    if (!sessions.length) children.append(span('library-empty', '대화 없음'));
+    folder.append(row, children);
+    return folder;
+  }
+
+  function documentRow(doc, duplicateTitle) {
     const item = control('document', '', () => openDocument(doc));
     item.dataset.documentId = doc.documentId;
     item.dataset.state = doc.state ?? '';
-    if (doc.documentId === currentId) item.setAttribute('aria-current', 'true');
+    if (doc.documentId === view.documentId) item.setAttribute('aria-current', 'true');
     const state = doc.type === 'note' ? '노트' : states[doc.state] ?? '저장됨';
     const meta = span('document-meta', '');
     meta.append(span('document-state', duplicateTitle ? state + ' · ' + doc.documentId.slice(0, 6) : state));
@@ -120,81 +127,71 @@ export function createLibrary({request, refresh, openDocument, onScopeChange, re
       meta.append(date);
     }
     item.append(span('document-title', doc.title), meta);
-    const move = action('document-move', doc.title + ' 프로젝트 이동', () => edit('move', doc));
-    move.dataset.documentId = doc.documentId;
-    row.append(item, move);
-    return row;
+    return item;
   }
 
-  function render(items, selectedId, projectList) {
-    documents = items;
-    currentId = selectedId;
-    projects = projectList ?? [];
-    if (projectList && pendingScope) {
-      const exists = projects.some(p => p.projectId === pendingScope.projectId);
-      if (exists === pendingScope.shouldExist) {
-        scope = exists ? pendingScope.projectId : 'unassigned';
-        pendingScope = null;
-        savePreference('sessionStorage', scopeKey, scope);
-      }
+  function render({documents = [], projects = [], sessions = [], documentId = null, sessionId = null} = {}) {
+    projects ??= [];
+    sessions ??= [];
+    if (sessionId && sessionId !== view.sessionId) {
+      const active = sessions.find(session => session.sessionId === sessionId);
+      if (active?.projectId) expanded.add(active.projectId);
     }
-    if (projectList && projectId() && !projects.some(p => p.projectId === scope)) {
-      scope = 'all';
-      savePreference('sessionStorage', scopeKey, scope);
-    }
-    const key = JSON.stringify([documents, currentId, projects, scope, sort]);
+    view = {documents, projects, sessions, documentId, sessionId};
+    const key = JSON.stringify([view, sort]);
     if (key === listKey) return;
     listKey = key;
-    const list = el('project-list'), docs = el('documents'), previous = document.activeElement;
-    const restore = list.contains(previous) || docs.contains(previous);
-    const rows = [projectRow('all', '전체 문서'), projectRow('unassigned', '미분류')];
-    for (const project of projects) rows.push(projectRow(project.projectId, project.name, project));
-    list.replaceChildren(...rows);
-    const visible = visibleDocuments(documents);
+    const list = el('project-list'), recent = el('recent-session-list'), docs = el('documents');
+    const previous = document.activeElement;
+    const restore = [list, recent, docs].some(container => container.contains(previous));
+    const folders = new Map(projects.map(project => [project.projectId, []]));
+    const unfiled = [];
+    for (const session of sessions) (folders.get(session.projectId) ?? unfiled).push(session);
+    list.replaceChildren(...projects.map(project => projectFolder(project, folders.get(project.projectId))));
+    recent.replaceChildren(...unfiled.map(sessionRow));
+    el('recent-sessions').hidden = !unfiled.length;
+    const visible = sortedDocuments(documents);
     const titles = new Set(), duplicates = new Set();
     for (const doc of visible) {
       if (titles.has(doc.title)) duplicates.add(doc.title);
       titles.add(doc.title);
     }
-    el('library-scope-title').textContent = scope === 'all' ? '문서 보관함' : scope === 'unassigned' ? '미분류 문서' :
-      (projects.find(p => p.projectId === scope)?.name ?? '프로젝트') + ' 문서';
     el('doc-count').textContent = visible.length;
     docs.replaceChildren(...visible.map(doc => documentRow(doc, duplicates.has(doc.title))));
     if (!visible.length) docs.append(span('library-empty', '표시할 문서가 없습니다.'));
     if (restore) {
-      const buttons = [...list.querySelectorAll('button'), ...docs.querySelectorAll('button')];
+      const buttons = [list, recent, docs].flatMap(container => [...container.querySelectorAll('button')]);
       const replacement = buttons.find(btn => btn.className === previous.className &&
-        (btn.dataset.scope ?? btn.dataset.documentId ?? btn.dataset.projectId) ===
-        (previous.dataset.scope ?? previous.dataset.documentId ?? previous.dataset.projectId));
-      (replacement ?? list.querySelector('[aria-current]'))?.focus({preventScroll: true});
+        (btn.dataset.sessionId ?? btn.dataset.documentId ?? btn.dataset.projectId) ===
+        (previous.dataset.sessionId ?? previous.dataset.documentId ?? previous.dataset.projectId));
+      (replacement && !replacement.closest('[hidden]') ? replacement : el('project-new')).focus({preventScroll: true});
     }
   }
 
   function edit(mode, target = null) {
     if (!requireLogin()) return;
     editor = {mode, target};
-    const moving = mode === 'move', deleting = mode === 'delete', creating = mode === 'create';
-    const naming = !moving && !deleting;
+    const chat = mode === 'session', deleting = mode === 'delete', creating = mode === 'create';
     el('library-error').textContent = '';
-    el('library-dialog-title').textContent = moving ? '문서 이동' : deleting ? '프로젝트 삭제' : creating ? '새 프로젝트' : '프로젝트 관리';
-    el('library-save').textContent = moving ? '이동' : deleting ? '삭제' : creating ? '만들기' : '이름 저장';
-    el('project-name-field').hidden = !naming;
-    el('project-name').required = naming;
-    el('project-name').value = target?.name ?? '';
-    el('project-move-field').hidden = !moving;
+    el('library-dialog-title').textContent = chat ? '대화 관리' : deleting ? '프로젝트 삭제' : creating ? '새 프로젝트' : '프로젝트 관리';
+    el('library-save').textContent = deleting ? '삭제' : creating ? '만들기' : '저장';
+    el('project-name-label').textContent = chat ? '대화 이름' : '프로젝트 이름';
+    el('project-name-field').hidden = deleting;
+    el('project-name').required = !deleting;
+    el('project-name').value = chat ? target.title : target?.name ?? '';
+    el('project-move-field').hidden = !chat;
     el('project-delete').hidden = mode !== 'rename';
     el('project-delete-message').hidden = !deleting;
     if (deleting) el('project-delete-message').textContent =
-      '‘' + target.name + '’ 프로젝트를 삭제할까요? 이 프로젝트의 문서와 노트는 미분류로 이동합니다.';
-    if (moving) {
+      '‘' + target.name + '’ 폴더를 삭제할까요? 이 폴더의 대화는 최근 대화로 이동합니다.';
+    if (chat) {
       const select = el('project-destination');
-      select.replaceChildren(new Option('미분류', ''), ...projects.map(p => new Option(p.name, p.projectId)));
+      select.replaceChildren(new Option('프로젝트 밖 (최근 대화)', ''), ...view.projects.map(p => new Option(p.name, p.projectId)));
       select.value = target.projectId ?? '';
     }
     if (!dialog.open) dialog.showModal();
-    const focus = deleting ? el('library-cancel') : moving ? el('project-destination') : el('project-name');
-    focus.focus();
-    if (naming) focus.select();
+    if (deleting) el('library-cancel').focus();
+    else el('project-name').select();
   }
 
   function setSaving(value) {
@@ -208,21 +205,28 @@ export function createLibrary({request, refresh, openDocument, onScopeChange, re
     const active = editor;
     const {mode, target} = active;
     const name = el('project-name').value.trim();
-    if ((mode === 'create' || mode === 'rename') && !name) {
-      el('library-error').textContent = '프로젝트 이름을 입력하세요.';
+    if (mode !== 'delete' && !name) {
+      el('library-error').textContent = mode === 'session' ? '대화 이름을 입력하세요.' : '프로젝트 이름을 입력하세요.';
       el('project-name').focus();
       return;
     }
     el('library-error').textContent = '';
     setSaving(true);
-    let newProject = null;
+    let reveal = null;
     try {
       const json = (method, body) => ({method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
       if (mode === 'create') {
-        newProject = await request('/projects', json('POST', {name}));
-      } else if (mode === 'move') {
+        const project = await request('/projects', json('POST', {name}));
+        reveal = project.projectId;
+      } else if (mode === 'session') {
         const destination = el('project-destination').value || null;
-        await request('/documents/' + encodeURIComponent(target.documentId) + '/project', json('PATCH', {projectId: destination}));
+        const changes = {};
+        if (name !== target.title) changes.title = name;
+        if (destination !== (target.projectId ?? null)) changes.projectId = destination;
+        if (Object.keys(changes).length) {
+          await request('/sessions/' + encodeURIComponent(target.sessionId), json('PATCH', changes));
+        }
+        reveal = destination;
       } else {
         const path = '/projects/' + encodeURIComponent(target.projectId);
         await request(path, mode === 'delete' ? {method: 'DELETE'} : json('PATCH', {name}));
@@ -235,11 +239,8 @@ export function createLibrary({request, refresh, openDocument, onScopeChange, re
     }
     if (editor !== active) return;
     dialog.close();
-    if (newProject) {
-      pendingScope = {projectId: newProject.projectId, shouldExist: true};
-    } else if (mode === 'delete' && scope === target.projectId) {
-      pendingScope = {projectId: target.projectId, shouldExist: false};
-    }
+    if (reveal) expanded.add(reveal);
+    if (mode === 'delete') expanded.delete(target.projectId);
     try {
       await refresh();
     } catch {
@@ -256,19 +257,17 @@ export function createLibrary({request, refresh, openDocument, onScopeChange, re
   el('document-sort').addEventListener('change', event => {
     sort = event.target.value;
     savePreference('localStorage', sortKey, sort);
-    render(documents, currentId, projects);
+    render(view);
   });
 
   function reset() {
-    pendingScope = null;
-    scope = 'all';
-    savePreference('sessionStorage', scopeKey, scope);
+    expanded.clear();
     editor = null;
     setSaving(false);
     if (dialog.open) dialog.close();
     el('library-feedback').textContent = '';
-    render([], null, []);
+    render();
   }
 
-  return {render, projectId, visibleDocuments, reset};
+  return {render, reset};
 }

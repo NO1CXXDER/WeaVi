@@ -192,9 +192,14 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
   display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1;
   padding: 7px 8px; border-radius: 8px; text-align: left; font-size: 14px;
 }
-.project-option span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-option .project-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-option::after {
+  content: ""; flex: none; width: 5px; height: 5px; margin-left: auto;
+  border-right: 1px solid currentColor; border-bottom: 1px solid currentColor; transform: rotate(-45deg);
+}
+.project-option[aria-expanded="true"]::after { transform: rotate(45deg); }
 .project-option:hover { background: var(--soft); }
-.project-option[aria-current="true"] { background: var(--soft); color: var(--accent); }
+.project-option[aria-expanded="true"] { background: var(--soft); color: var(--accent); }
 .folder-icon {
   position: relative; display: inline-block; flex: none; width: 14px; height: 10px;
   border: 1px solid currentColor; border-radius: 2px; color: var(--ink-muted);
@@ -204,19 +209,27 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
   border: 1px solid currentColor; border-bottom: none; border-radius: 2px 2px 0 0;
 }
 .library-sort { display: flex; justify-content: flex-end; margin-bottom: 4px; }
-#document-sort, #project-destination {
+#document-sort, #project-destination, #session-document {
   font: inherit; color: var(--ink); background: var(--soft); border: 1px solid var(--line);
   border-radius: 8px; padding: 5px 8px;
 }
 #document-sort { font-size: 12px; }
-#project-destination { width: 100%; }
-.library-row .document { flex: 1; min-width: 0; }
+#project-destination, #session-document { width: 100%; }
+#session-upload { margin-right: auto; }
+.project-sessions { margin: 0 0 4px 14px; padding-left: 6px; border-left: 1px solid var(--line); }
+.session-option {
+  min-width: 0; flex: 1; padding: 7px 8px; text-align: left; overflow: hidden;
+  white-space: nowrap; text-overflow: ellipsis; border-radius: 8px; font-size: 14px;
+}
+.session-option:hover { background: var(--soft); }
+.session-option[aria-current="true"] { background: var(--soft); box-shadow: inset 2px 0 var(--accent); }
+.project-sessions .library-empty { display: block; }
 .document-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
 .document-date, .library-empty { font-size: 11px; color: var(--subtle); }
 .library-empty { padding: 10px 4px; }
 #project-delete { margin-right: auto; color: var(--accent); }
 #project-delete-message { margin-block: 12px; overflow-wrap: anywhere; font-size: 14px; }
-#library-dialog h2 { font-size: 20px; }
+#library-dialog h2, #session-dialog h2 { font-size: 20px; }
 .count { padding: 0 6px; font-variant-numeric: tabular-nums; }
 .document-list, .node-list { display: grid; gap: 3px; }
 .document, .node-option, .connections button {
@@ -321,6 +334,9 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
 #chat-close, #inspector-close { flex: none; margin-left: auto; width: 32px; height: 32px; padding: 0; font-size: 20px; }
 .inspector-head { position: sticky; top: 0; z-index: 1; background: var(--sidebar); display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); padding: 10px 0; }
 .inspector-head h2, #note-form h2, #auth-title { font-size: 19px; letter-spacing: -.5px; }
+#chat-heading { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#new-paper-session { flex: none; margin-left: auto; }
+#chat-close { margin-left: 0; }
 
 .book-icon { width: 15px; height: 12px; border: 1.5px solid var(--ink-muted); border-radius: 3px; }
 #claim-overview { padding-block: 8px; }

@@ -41,9 +41,13 @@
           </div>
           <div id="project-list"></div>
         </nav>
+        <nav id="recent-sessions" class="library-group" aria-labelledby="recent-heading" hidden>
+          <div class="library-heading"><h2 id="recent-heading">최근 대화</h2></div>
+          <div id="recent-session-list"></div>
+        </nav>
         <p id="library-feedback" class="feedback" role="status"></p>
         <details class="library-group" open>
-          <summary><span id="library-scope-title">전체 문서</span> <span id="doc-count" class="count">0</span></summary>
+          <summary>문서 보관함 <span id="doc-count" class="count">0</span></summary>
           <div class="library-sort">
             <select id="document-sort" aria-label="문서 생성일 정렬">
               <option value="newest">최신순</option>
@@ -190,6 +194,7 @@
             <aside id="chat-panel" class="inspector" aria-labelledby="chat-heading" hidden>
               <header class="inspector-head">
                 <h2 id="chat-heading" tabindex="-1">대화</h2>
+                <button id="new-paper-session" type="button" class="quiet">새 대화</button>
                 <button id="chat-close" class="quiet" type="button" aria-label="대화 패널 닫기" title="대화 패널 닫기">×</button>
               </header>
               <div id="chat-scroll" tabindex="0" role="region" aria-label="논문 대화 내역">
@@ -226,15 +231,30 @@
       </section>
     </main>
 
+    <dialog id="session-dialog" aria-labelledby="session-dialog-title">
+      <form id="session-form">
+        <h2 id="session-dialog-title">새 대화</h2>
+        <label for="session-title">대화 이름</label>
+        <input id="session-title" type="text" maxlength="200" autocomplete="off" required />
+        <label for="session-document">대화할 논문</label>
+        <select id="session-document" required></select>
+        <p id="session-error" class="feedback" role="status"></p>
+        <div class="dialog-actions">
+          <button id="session-upload" type="button" class="quiet">논문 업로드</button>
+          <button id="session-cancel" type="button" class="quiet">취소</button>
+          <button id="session-create" type="submit" class="primary">시작</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="library-dialog" aria-labelledby="library-dialog-title">
       <form id="library-form">
         <h2 id="library-dialog-title">새 프로젝트</h2>
         <div id="project-name-field">
-          <label for="project-name">프로젝트 이름</label>
+          <label id="project-name-label" for="project-name">프로젝트 이름</label>
           <input id="project-name" type="text" maxlength="200" autocomplete="off" />
         </div>
         <div id="project-move-field" hidden>
-          <label for="project-destination">이동할 프로젝트</label>
+          <label for="project-destination">프로젝트</label>
           <select id="project-destination"></select>
         </div>
         <p id="project-delete-message" hidden></p>
