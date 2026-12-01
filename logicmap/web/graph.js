@@ -314,6 +314,10 @@ export function createGraph(container, onSelect, kindNames, onBackground) {
   }
 
   return {
+    nodePosition(id) {
+      const node = nodes.find(n => n.id === id);
+      return graph && node && visible(node) ? project(node) : null;
+    },
     nodeAt(x, y) {
       if (!graph || !container.contains(document.elementFromPoint(x, y))) return null;
       const label = document.elementFromPoint(x, y)?.closest('.map-label');

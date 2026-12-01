@@ -179,6 +179,9 @@ def initialize_storage(directory: Path) -> None:
             session_id TEXT PRIMARY KEY REFERENCES sessions(id),
             parent_id TEXT NOT NULL REFERENCES sessions(id), node_id TEXT NOT NULL,
             UNIQUE(parent_id, node_id))""")
+        connection.execute("""CREATE TABLE IF NOT EXISTS node_notes (
+            node_id TEXT PRIMARY KEY REFERENCES logic_nodes(id) ON DELETE CASCADE,
+            body TEXT NOT NULL, revision INTEGER NOT NULL CHECK(revision > 0))""")
         _recover_uploads(connection, uploads)
 
 
@@ -339,3 +342,26 @@ def get_job(directory: Path, job_id: str) -> dict | None:
 
 if __name__ == "__main__":
     initialize_storage(data_directory())
+
+def read_node_note(directory: Path, node_id: str) -> dict:
+    with closing(_connect(directory)) as db:
+        row = db.execute("""SELECT coalesce(body, '') AS body, coalesce(revision, 0) AS revision
+                            FROM logic_nodes LEFT JOIN node_notes ON node_id = id WHERE id=?""",
+                         (node_id,)).fetchone()
+        if row is None:
+            raise KeyError(node_id)
+        return dict(row)
+
+
+def save_node_note(directory: Path, node_id: str, body: str, revision: int) -> dict:
+    with closing(_connect(directory)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        if not db.execute("SELECT 1 FROM logic_nodes WHERE id=?", (node_id,)).fetchone():
+            raise KeyError(node_id)
+        row = db.execute("SELECT revision FROM node_notes WHERE node_id=?", (node_id,)).fetchone()
+        if revision != (row["revision"] if row else 0):
+            raise ValueError("The note was updated in another tab.")
+        db.execute("""INSERT INTO node_notes (node_id, body, revision) VALUES (?, ?, 1)
+                      ON CONFLICT(node_id) DO UPDATE SET body=excluded.body, revision=node_notes.revision+1""",
+                   (node_id, body))
+        return {"revision": revision + 1, "body": body}

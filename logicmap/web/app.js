@@ -45,7 +45,10 @@ let projects = null;
 let sessions = [];
 let activeSession = null;
 let nodeSession = null;
-let pickingNode = false;
+let pickingNode = null;
+let drag = null;
+let ringTimer;
+let noteEditor = null;
 let injectionRequest = 0;
 let injectionHover = null;
 const lastSessionKey = 'lovis.active-session';
@@ -124,7 +127,7 @@ async function requestResponse(path, options = {}, credential = token) {
     }
     const reasons = {
       401: '토큰이 올바르지 않습니다.', 404: '요청한 항목을 찾을 수 없습니다.',
-      409: path.endsWith('/questions') ? '문서 본문이 준비되면 질문할 수 있어요.' : '작업 상태가 바뀌었습니다.', 413: '최대 크기 20 MiB를 초과했습니다.',
+      409: path.endsWith('/note') ? '다른 창에서 수정했어요. 입력한 내용을 복사한 뒤 노트를 다시 열어주세요.' : path.endsWith('/questions') ? '문서 본문이 준비되면 질문할 수 있어요.' : '작업 상태가 바뀌었습니다.', 413: '최대 크기 20 MiB를 초과했습니다.',
       415: 'PDF, Markdown, 텍스트 파일을 선택하세요.',
       422: path.endsWith('/questions') ? '질문은 1~2000자로 입력하세요.'
         : path.startsWith('/sessions') ? '대화 이름과 선택한 논문을 확인하세요.'
@@ -209,7 +212,7 @@ function applyFilters() {
   const visible = graph.nodes.filter(node =>
     levels.includes(node.level) && (!focus || neighborhood.has(node.id)));
   el('inspector-toggle').disabled = !graph.nodes.length;
-  el('inject').hidden = !graph.nodes.length;
+  el('node-tools').hidden = !graph.nodes.length;
   const inspecting = Boolean(selectedId);
   el('claim-overview').hidden = inspecting;
   el('overview-back').hidden = !inspecting;
@@ -260,7 +263,7 @@ function centerSourceMark(source, mark) {
 async function selectNode(id) {
   const node = graph.nodes.find(item => item.id === id);
   if (!node) return;
-  if (pickingNode) return injectNode(id);
+  if (pickingNode) return applyNodeTool(pickingNode, id);
   const moveFocus = document.activeElement?.matches('.map-label, .overview-node, .connection');
   if (!selectedId || node.kind === 'claim') overviewOrigin = node.id;
   clearDetail();
@@ -604,61 +607,51 @@ el('dropzone').addEventListener('drop', event => {
   upload(event.dataTransfer.files[0]);
 });
 
-el('new-note').addEventListener('click', () => {
-  if (!token) { openAuth(); return; }
-  el('note-dialog').showModal();
-  el('note-title').focus();
-});
-el('cancel-note').addEventListener('click', () => el('note-dialog').close());
+async function openNodeNote(id) {
+  const node = graph.nodes.find(n => n.id === id);
+  if (!node || !requireLogin()) return;
+  const editor = {id, revision: null};
+  noteEditor = editor;
+  const dialog = el('note-dialog');
+  el('note-heading').textContent = node.shortLabel + ' · 노트';
+  el('note-context').textContent = node.text;
+  el('note-body').value = '';
+  el('note-body').readOnly = el('save-note').disabled = true;
+  message('note-error', '노트를 불러오는 중…');
+  dialog.showModal();
+  try {
+    const saved = await request('/nodes/' + encodeURIComponent(id) + '/note');
+    if (noteEditor !== editor) return;
+    editor.revision = saved.revision;
+    el('note-body').value = saved.body;
+    el('note-body').readOnly = el('save-note').disabled = false;
+    message('note-error', '');
+    el('note-body').focus();
+  } catch (error) {
+    if (noteEditor === editor) message('note-error', displayError(error));
+  }
+}
+el('cancel-note').onclick = () => el('note-dialog').close();
+el('note-dialog').addEventListener('close', () => { noteEditor = null; });
 el('note-dialog').addEventListener('cancel', event => {
-  if (el('save-note').disabled) event.preventDefault();
+  if (el('cancel-note').disabled) event.preventDefault();
 });
-
 el('note-form').addEventListener('submit', async event => {
   event.preventDefault();
-  const title = el('note-title').value.trim();
-  const body = el('note-body').value;
-  if (!title || [...title].length > 200 || !body.trim()) {
-    message('note-error', '제목은 1~200자, 본문은 한 글자 이상 입력하세요.');
-    return;
-  }
-  if (el('save-note').disabled) return;
-  const credential = token;
-  const signal = viewRequest.signal;
-  el('save-note').disabled = el('cancel-note').disabled = true;
-  el('note-title').readOnly = el('note-body').readOnly = true;
+  const editor = noteEditor;
+  if (!editor || editor.revision === null || el('save-note').disabled) return;
+  el('save-note').disabled = el('cancel-note').disabled = el('note-body').readOnly = true;
   message('note-error', '');
   try {
-    const note = await request('/notes', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, body }),
+    await request('/nodes/' + encodeURIComponent(editor.id) + '/note', {
+      method: 'PUT', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({revision: editor.revision, body: el('note-body').value}),
     });
-    if (credential !== token) return;
-    el('note-form').reset();
-    el('note-dialog').close();
-    // Saving already succeeded. Publish that result in this tab even if the next poll fails.
-    ++listRevision;
-    const item = {
-      documentId: note.documentId, title: note.title, type: 'note', jobId: null, state: null,
-    };
-    documents = [item, ...documents.filter(doc => doc.documentId !== item.documentId)];
-    if (!signal.aborted) {
-      resetView(note.documentId);
-      el('note-content').textContent = note.body;
-      loadedNoteId = note.documentId;
-      await syncDocument(item);
-    } else {
-      renderDocuments();
-    }
-    if (credential === token) {
-      clearTimeout(timer);
-      timer = setTimeout(poll, 0);
-    }
+    if (noteEditor === editor) el('note-dialog').close();
   } catch (error) {
-    message('note-error', displayError(error));
+    if (noteEditor === editor) message('note-error', displayError(error));
   } finally {
-    el('save-note').disabled = el('cancel-note').disabled = false;
-    el('note-title').readOnly = el('note-body').readOnly = false;
+    el('save-note').disabled = el('cancel-note').disabled = el('note-body').readOnly = false;
   }
 });
 
@@ -914,15 +907,18 @@ el('draft-form').onsubmit = async event => {
 };
 
 function cancelPicking() {
-  pickingNode = false;
+  pickingNode = null;
   clearTimeout(injectionHover);
-  el('inject').setAttribute('aria-pressed', 'false');
+  for (const tool of el('node-tools').children) tool.setAttribute('aria-pressed', 'false');
   if (el('graph-message').dataset.picking) {
     delete el('graph-message').dataset.picking;
     message('graph-message', '');
   }
 }
 function clearInjection() {
+  endDrag();
+  hideRing();
+  if (el('note-dialog').open) el('note-dialog').close();
   ++injectionRequest;
   nodeSession = null;
   cancelPicking();
@@ -950,50 +946,83 @@ async function injectNode(id) {
     if (requestId === injectionRequest) message('job-error', displayError(error));
   }
 }
-const injector = el('inject');
-let drag = null;
-injector.addEventListener('pointerdown', event => {
-  if (event.button !== 0) return;
-  drag = {x:event.clientX, y:event.clientY, moved:false, target:null};
-  injector.setPointerCapture(event.pointerId);
-});
-injector.addEventListener('pointermove', event => {
-  if (!drag) return;
-  const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
-  if (!drag.moved && Math.hypot(dx,dy) < 5) return;
-  drag.moved = true;
-  injector.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
-  injector.classList.add('dragging');
-  const target = graphView?.nodeAt(event.clientX, event.clientY);
-  if (drag.target === target) return;
-  clearTimeout(injectionHover);
-  drag.target = target;
-  graphView?.select(target ?? selectedId);
-  if (target) injectionHover = setTimeout(() => {
-    if (drag?.target === target) { endDrag(); injectNode(target); }
-  }, 320);
-});
+function hideRing() {
+  clearTimeout(ringTimer);
+  el('injection-ring').hidden = true;
+}
+function pulse(id, phase) {
+  hideRing();
+  const point = graphView?.nodePosition(id);
+  if (!point) return;
+  const ring = el('injection-ring');
+  ring.style.left = point.x + 'px';
+  ring.style.top = point.y + 'px';
+  ring.dataset.phase = phase;
+  ring.hidden = false;
+  if (phase === 'applied') ringTimer = setTimeout(hideRing, 480);
+}
+function applyNodeTool(tool, id) {
+  cancelPicking();
+  pulse(id, 'applied');
+  if (tool === 'node-pen') {
+    ++injectionRequest;
+    return openNodeNote(id);
+  }
+  return injectNode(id);
+}
 function endDrag() {
   clearTimeout(injectionHover);
-  drag = null;
-  injector.classList.remove('dragging');
-  injector.style.transform = '';
-  graphView?.select(selectedId);
-}
-injector.addEventListener('pointerup', () => {
   if (!drag) return;
-  const {target, moved} = drag;
-  endDrag();
-  if (target) injectNode(target);
-  else if (!moved) chooseInjection();
-});
-injector.addEventListener('pointercancel', endDrag);
-injector.addEventListener('click', event => { if (event.detail === 0) chooseInjection(); });
-function chooseInjection() {
-  if (pickingNode) return cancelPicking();
-  pickingNode = true;
-  injector.setAttribute('aria-pressed','true');
+  drag.tool.classList.remove('dragging');
+  drag.tool.style.transform = '';
+  drag = null;
+  graphView?.select(selectedId);
+  hideRing();
+}
+function chooseTool(tool) {
+  const previous = pickingNode;
+  cancelPicking();
+  if (previous === tool.id) return;
+  pickingNode = tool.id;
+  tool.setAttribute('aria-pressed','true');
   el('graph-message').dataset.picking = 'true';
-  message('graph-message','대화할 노드를 선택하세요.');
+  message('graph-message', tool.id === 'node-pen' ? '노트를 열 노드를 선택하세요.' : '대화할 노드를 선택하세요.');
+}
+for (const tool of el('node-tools').children) {
+  tool.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || !event.isPrimary || drag) return;
+    drag = {tool, pointerId:event.pointerId, x:event.clientX, y:event.clientY, moved:false, target:null};
+    tool.setPointerCapture(event.pointerId);
+  });
+  tool.addEventListener('pointermove', event => {
+    if (drag?.pointerId !== event.pointerId || drag.tool !== tool) return;
+    const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx,dy) < 5) return;
+    if (!drag.moved) cancelPicking();
+    drag.moved = true;
+    tool.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+    tool.classList.add('dragging');
+    const target = graphView?.nodeAt(event.clientX, event.clientY);
+    if (drag.target === target) return;
+    clearTimeout(injectionHover);
+    drag.target = target;
+    graphView?.select(target ?? selectedId);
+    if (!target) return hideRing();
+    pulse(target, 'charging');
+    injectionHover = setTimeout(() => {
+      if (drag?.target === target) { endDrag(); applyNodeTool(tool.id, target); }
+    }, 320);
+  });
+  tool.addEventListener('pointerup', event => {
+    if (drag?.pointerId !== event.pointerId) return;
+    const {moved} = drag;
+    const target = moved && graphView?.nodeAt(event.clientX, event.clientY);
+    endDrag();
+    if (target) applyNodeTool(tool.id, target);
+    else if (!moved) chooseTool(tool);
+  });
+  tool.addEventListener('lostpointercapture', endDrag);
+  tool.addEventListener('pointercancel', endDrag);
+  tool.addEventListener('click', event => { if (event.detail === 0) chooseTool(tool); });
 }
 document.addEventListener('keydown', event => { if (event.key === 'Escape') { endDrag(); cancelPicking(); } });

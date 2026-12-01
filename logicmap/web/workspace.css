@@ -558,17 +558,26 @@ dialog input, dialog textarea {
 #draft-targets label { display: flex; align-items: baseline; gap: 8px; }
 #draft-targets input { width: auto; }
 #draft-form textarea { width: 100%; resize: vertical; }
-#inject { position: absolute; bottom: 66px; right: 16px; width: 46px; height: 46px; display: grid; place-items: center; background: var(--primary); color: white; border-radius: 50%; touch-action: none; cursor: grab; z-index: 4; }
-#inject span { border: 1.5px solid currentColor; border-radius: 8px 8px 8px 2px; width: 24px; line-height: 15px; font-weight: bold; }
-#inject.dragging { pointer-events: none; cursor: grabbing; }
-#inject[aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: 3px; }
+#node-tools { position: absolute; z-index: 4; right: 18px; bottom: 18px; display: flex; align-items: center; gap: 12px; pointer-events: none; }
+#node-tools button { width: 60px; height: 60px; display: grid; place-items: center; border-radius: 50%; color: white; background: var(--primary); touch-action: none; pointer-events: auto; cursor: grab; }
+#node-tools #node-pen { color: var(--accent); background: var(--surface); border: 1px solid var(--control-line); }
+#node-tools svg { width: 29px; height: 29px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+#node-tools button.dragging { z-index: 1; opacity: .78; pointer-events: none; cursor: grabbing; }
+#node-tools button[aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: 3px; }
+#note-context { color: var(--ink-muted); max-height: 8em; overflow: auto; overflow-wrap: anywhere; margin-block: 8px 16px; }
+#injection-ring { position: absolute; z-index: 3; pointer-events: none; width: 42px; height: 42px; border-radius: 50%; border: 2px solid var(--accent); background: var(--selected); transform: translate(-50%,-50%); }
+#injection-ring[data-phase=charging] { animation: draw-in 320ms ease-in both; }
+#injection-ring[data-phase=applied] { animation: pulse-out 480ms ease-out both; }
+@keyframes draw-in { from { transform: translate(-50%,-50%) scale(1.3); opacity: .25; } to { transform: translate(-50%,-50%) scale(.45); opacity: 1; } }
+@keyframes pulse-out { from { transform: translate(-50%,-50%) scale(.45); } to { transform: translate(-50%,-50%) scale(1.35); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #injection-ring[data-phase] { animation: none; background: transparent; } }
 .graph-message { pointer-events: none; }
 
 .map-settings .map-actions { position: static; margin-block: 8px; }
 .map-settings .map-footer, .map-settings .map-meta { padding-inline: 0; }
 .map-settings #layers { flex-direction: column; }
-#inject { bottom: 18px; }
+
 @media (min-width: 834px) {
-  .reading-layout:has(> .inspector:not([hidden])) #inject { right: calc(min(390px, 40%) + 24px); }
-  .reading-layout.source-wide:has(> .inspector:not([hidden])) #inject { right: calc(min(640px, 50%) + 24px); }
+  .reading-layout:has(> .inspector:not([hidden])) #node-tools { right: calc(min(390px, 40%) + 24px); }
+  .reading-layout.source-wide:has(> .inspector:not([hidden])) #node-tools { right: calc(min(640px, 50%) + 24px); }
 }

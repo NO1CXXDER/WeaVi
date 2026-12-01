@@ -24,7 +24,7 @@ from .graph_store import get_graph, get_node, retry_job
 from .parsing import InvalidUpload, ParseFailure, parse_upload
 from .storage import (
     check_storage, create_project, data_directory, delete_project, get_job, get_note, initialize_storage,
-    list_documents, list_projects, move_document, register_upload, rename_project, save_note,
+    list_documents, list_projects, move_document, read_node_note, save_node_note, register_upload, rename_project, save_note,
 )
 
 
@@ -440,6 +440,31 @@ def graph(request: Request, document_id: str) -> dict:
     if result is None:
         raise HTTPException(404, "Unknown document.")
     return result
+
+
+class NodeNoteInput(BaseModel):
+    revision: int
+    body: StrictStr
+
+
+@api.get("/nodes/{node_id}/note")
+def node_note(node_id: str, request: Request):
+    try:
+        return read_node_note(request.app.state.data_dir, node_id)
+    except KeyError as error:
+        raise HTTPException(404, "Unknown node") from error
+
+
+@api.put("/nodes/{node_id}/note")
+def update_node_note(node_id: str, payload: NodeNoteInput, request: Request):
+    if len(payload.body) > 40000 or payload.revision < 0:
+        raise HTTPException(422, "Invalid note")
+    try:
+        return save_node_note(request.app.state.data_dir, node_id, payload.body, payload.revision)
+    except KeyError as error:
+        raise HTTPException(404, "Unknown node") from error
+    except ValueError as error:
+        raise HTTPException(409, str(error)) from error
 
 
 @api.get("/nodes/{node_id}")
