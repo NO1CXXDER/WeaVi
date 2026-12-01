@@ -173,6 +173,8 @@ def initialize_storage(directory: Path) -> None:
                    SELECT id FROM sessions WHERE legacy = 1 AND document_id = questions.document_id)"""
             )
         connection.execute("CREATE INDEX IF NOT EXISTS questions_session ON questions(session_id)")
+        connection.execute("""CREATE TABLE IF NOT EXISTS drafts (
+            document_id TEXT PRIMARY KEY REFERENCES documents(id), revision INTEGER NOT NULL DEFAULT 0)""")
         _recover_uploads(connection, uploads)
 
 
@@ -313,11 +315,13 @@ def list_documents(directory: Path) -> list[dict]:
             """
             SELECT documents.id AS documentId, title, type, jobs.id AS jobId, state, project_id AS projectId,
                    strftime('%Y-%m-%dT%H:%M:%SZ', documents.created_at) AS createdAt
+             , drafts.revision AS draftRevision
             FROM documents LEFT JOIN jobs ON jobs.document_id = documents.id
+            LEFT JOIN drafts ON drafts.document_id=documents.id
             ORDER BY documents.created_at DESC, documents.rowid DESC
             """
         )
-        return [dict(row) for row in rows]
+        return [{k: row[k] for k in row.keys() if k != "draftRevision" or row[k] is not None} for row in rows]
 
 
 def get_job(directory: Path, job_id: str) -> dict | None:

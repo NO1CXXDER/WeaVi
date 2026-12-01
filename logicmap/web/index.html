@@ -30,7 +30,7 @@
           <input type="file" id="file" accept=".pdf,.md,.txt" hidden />
           <small>PDF · MD · TXT 파일을 여기로 드래그</small>
         </div>
-        <div class="menu-tools"><button id="new-note" class="rail-button" type="button" aria-label="노트 작성" title="노트 작성">
+        <div class="menu-tools"><button id="draft-new" class="quiet">논문 작성 시작</button><button id="new-note" class="rail-button" type="button" aria-label="노트 작성" title="노트 작성">
         <span class="compose-icon" aria-hidden="true"></span>
       노트 작성</button>
 <button id="account" class="rail-button" type="button" aria-label="접근 설정" title="접근 설정">
@@ -100,8 +100,9 @@
                   <span class="live-dot" aria-hidden="true"></span
                   ><b>3D 논리 지도</b><small id="graph-stats"></small>
                 </div>
-                <div id="start-actions" hidden><button class="primary" id="first-upload">논문 분석하기</button></div>
+                <div id="start-actions" hidden><button class="quiet" id="first-draft">논문 작성하기</button><button class="primary" id="first-upload">논문 분석하기</button></div>
                 <p id="graph-message" class="graph-message" role="status"></p>
+                <button id="draft-add" class="quiet" hidden>＋ 주장·근거 추가</button>
                 <div class="map-actions" aria-label="지도 배율">
                   <button
                     type="button"
@@ -173,7 +174,7 @@
                   <span id="inspector-title" class="sr-only"
                     >노드를 선택하세요</span
                   >
-                  <p id="node-summary">지도나 목록에서 노드를 선택하세요.</p>
+                  <button id="draft-edit" class="quiet" hidden>수정</button><p id="node-summary">지도나 목록에서 노드를 선택하세요.</p>
                 </div>
                 <div id="page-section" class="page-section">
                   <div class="source-header">
@@ -238,6 +239,20 @@
       </section>
     </main>
 
+    <dialog id="draft-dialog" aria-labelledby="draft-heading">
+      <form id="draft-form">
+        <h2 id="draft-heading">논문 작성 시작</h2>
+        <label id="draft-title-field">논문 제목<input id="draft-title" maxlength="200"></label>
+        <fieldset id="draft-fields">
+          <label>유형<select id="draft-kind"><option value="claim">주장</option><option value="evidence">근거</option></select></label>
+          <label>내용<textarea id="draft-text" maxlength="8000" rows="4"></textarea></label>
+          <label>출처 또는 인용 메모 (선택)<textarea id="draft-source" maxlength="8000" rows="2"></textarea></label>
+          <fieldset id="draft-targets"><legend>이 근거가 뒷받침하는 주장</legend><div></div></fieldset>
+        </fieldset>
+        <p id="draft-error" role="alert"></p>
+        <div class="dialog-actions"><button type="button" class="quiet" id="draft-cancel">닫기</button><button class="primary">저장</button></div>
+      </form>
+    </dialog>
     <dialog id="session-dialog" aria-labelledby="session-dialog-title">
       <form id="session-form">
         <h2 id="session-dialog-title">새 대화</h2>

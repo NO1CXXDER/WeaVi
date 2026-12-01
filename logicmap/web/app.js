@@ -274,7 +274,7 @@ async function selectNode(id) {
   try {
     const detail = await request('/nodes/' + encodeURIComponent(id), { signal });
     if (signal.aborted) return;
-    el('source-meta').textContent = 'p. ' + detail.anchor.page + ' · ' + detail.documentTitle;
+    el('source-meta').textContent = (node.status === 'user_created' ? '작성 블록 ' : 'p. ') + detail.anchor.page + ' · ' + detail.documentTitle;
     highlight(detail.pageText, detail.anchor);
     const supportRank = c => Number(node.kind === 'claim' && c.kind === 'evidence' && c.direction === 'incoming' && c.relation === 'supports');
     const connections = [...detail.connections].sort((a, b) => supportRank(b) - supportRank(a));
@@ -321,6 +321,8 @@ function resetView(id, session = null) {
   el('focus').checked = false;
   el('layers').querySelectorAll('input').forEach(input => { input.checked = true; });
   const selected = documents.find(doc => doc.documentId === id);
+  el('draft-add').hidden = selected?.draftRevision == null;
+  el('draft-edit').hidden = selected?.draftRevision == null;
   const isNote = selected?.type === 'note';
   loadedNoteId = null;
   setPanel(null);
@@ -370,7 +372,7 @@ async function syncDocument(doc) {
     if (!current()) return;
     job = result;
     const state = job?.state ?? doc.state;
-    message('status', states[state] ?? '저장됨');
+    message('status', doc.draftRevision != null ? '작성 중' : states[state] ?? '저장됨');
     el('status').dataset.state = state ?? '';
     message('job-error', jobErrors[job?.error] ?? job?.error ?? '');
     el('retry').hidden = state !== 'failed';
@@ -379,7 +381,7 @@ async function syncDocument(doc) {
       return;
     }
 
-    const version = JSON.stringify([doc.documentId, state, job?.attempts]);
+    const version = JSON.stringify([doc.documentId, state, job?.attempts, doc.draftRevision]);
     if (graphVersion === version) return;
     const data = await request('/documents/' + encodeURIComponent(doc.documentId) + '/graph', { signal });
     if (!current()) return;
@@ -388,7 +390,7 @@ async function syncDocument(doc) {
     clearDetail();
     graphView?.setData(graph);
     el('graph-stats').textContent = '노드 ' + graph.nodes.length + ' · 관계 ' + graph.edges.length;
-    message('graph-message', graph.nodes.length ? '' : '표시할 노드가 없습니다.');
+    message('graph-message', graph.nodes.length ? '' : doc.draftRevision != null ? '첫 주장을 추가해 논문 작성을 시작하세요.' : '표시할 노드가 없습니다.');
     applyFilters();
   } catch (error) {
     if (current()) message('job-error', displayError(error));
@@ -829,3 +831,64 @@ el('source-expand').addEventListener('click', () => {
   const mark = source.querySelector('mark');
   if (mark) centerSourceMark(source, mark);
 });
+
+let draftEditor;
+function editDraft(mode, node = null) {
+  if (!requireLogin()) return;
+  const doc = documents.find(d => d.documentId === documentId);
+  draftEditor = {mode, node, doc};
+  const creating = mode === 'new';
+  el('draft-form').reset();
+  el('draft-heading').textContent = creating ? '논문 작성 시작' : node ? '노드 수정' : '주장·근거 추가';
+  el('draft-title-field').hidden = !creating;
+  el('draft-title').required = creating;
+  el('draft-fields').hidden = el('draft-fields').disabled = creating;
+  el('draft-text').required = !creating;
+  el('draft-text').value = node?.text ?? '';
+  el('draft-source').value = node && node.anchor.quote !== node.text ? node.anchor.quote : '';
+  el('draft-kind').value = node?.kind ?? 'claim';
+  el('draft-kind').disabled = Boolean(node);
+  const targets = el('draft-targets').querySelector('div');
+  targets.replaceChildren();
+  for (const claim of graph.nodes.filter(n => n.kind === 'claim')) {
+    const label = document.createElement('label');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.value = claim.id;
+    box.checked = graph.edges.some(e => e.from === node?.id && e.to === claim.id);
+    label.append(box, claim.shortLabel + ' · ' + claim.text);
+    targets.append(label);
+  }
+  el('draft-kind').onchange();
+  el('draft-error').textContent = '';
+  el('draft-dialog').showModal();
+  el(creating ? 'draft-title' : 'draft-text').focus();
+}
+el('draft-kind').onchange = () => { el('draft-targets').hidden = el('draft-kind').value !== 'evidence'; };
+el('draft-new').onclick = el('first-draft').onclick = () => editDraft('new');
+el('draft-add').onclick = () => editDraft('block');
+el('draft-edit').onclick = () => editDraft('block', graph.nodes.find(n => n.id === selectedId));
+el('draft-cancel').onclick = () => el('draft-dialog').close();
+el('draft-form').onsubmit = async event => {
+  event.preventDefault();
+  const {mode, node, doc} = draftEditor;
+  const submit = event.submitter;
+  submit.disabled = true;
+  try {
+    const creating = mode === 'new';
+    const kind = el('draft-kind').value;
+    const payload = creating ? {title: el('draft-title').value} : {
+      id: node?.id, revision: doc.draftRevision, kind, text: el('draft-text').value,
+      source: el('draft-source').value, claims: kind === 'claim' ? [] :
+        [...el('draft-targets').querySelectorAll('input:checked')].map(box => box.value),
+    };
+    const result = await request(creating ? '/drafts' : '/drafts/' + doc.documentId + '/blocks',
+      {method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload)});
+    await refresh();
+    if (creating) await openDocument(documents.find(d => d.documentId === result.documentId));
+    else if (documentId === doc.documentId) await selectNode(result.nodeId);
+    el('draft-dialog').close();
+    setSidebarFolded(true);
+  } catch (error) { el('draft-error').textContent = displayError(error); }
+  finally { submit.disabled = false; }
+};

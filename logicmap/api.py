@@ -5,7 +5,7 @@ import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated, BinaryIO
+from typing import Annotated, BinaryIO, Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
@@ -18,7 +18,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 
-from . import question_store, session_store
+from . import drafts, question_store, session_store
 from .exports import document_summary, markdown_export
 from .graph_store import get_graph, get_node, retry_job
 from .parsing import InvalidUpload, ParseFailure, parse_upload
@@ -188,6 +188,36 @@ def checked_title(value: str) -> str:
     if not title or len(title) > 200 or len(title.splitlines()) != 1 or any(ord(c) < 32 for c in title):
         raise HTTPException(422, "Supply a single-line title of 1 to 200 characters.")
     return title
+
+
+class DraftTitle(BaseModel):
+    title: StrictStr
+
+
+class DraftBlock(BaseModel):
+    id: StrictStr | None = None
+    revision: int
+    kind: Literal["claim", "evidence"]
+    text: StrictStr
+    source: StrictStr = ""
+    claims: list[StrictStr] = []
+
+
+@api.post("/drafts", status_code=201)
+def new_draft(payload: DraftTitle, request: Request):
+    return drafts.create(request.app.state.data_dir, checked_title(payload.title))
+
+
+@api.post("/drafts/{document_id}/blocks")
+def save_block(document_id: str, payload: DraftBlock, request: Request):
+    if not payload.text.strip() or len(payload.text) > 8000 or len(payload.source) > 8000:
+        raise HTTPException(422, "Invalid draft block")
+    try:
+        return drafts.save_block(request.app.state.data_dir, document_id, payload)
+    except KeyError as error:
+        raise HTTPException(404, "Unknown draft or block") from error
+    except ValueError as error:
+        raise HTTPException(409, str(error)) from error
 
 
 @api.get("/sessions")

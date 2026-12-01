@@ -114,7 +114,7 @@ export function createLibrary({request, refresh, openDocument, openSession, newS
     item.dataset.documentId = doc.documentId;
     item.dataset.state = doc.state ?? '';
     if (doc.documentId === view.documentId) item.setAttribute('aria-current', 'true');
-    const state = doc.type === 'note' ? '노트' : states[doc.state] ?? '저장됨';
+    const state = doc.draftRevision != null ? '작성 중' : doc.type === 'note' ? '노트' : states[doc.state] ?? '저장됨';
     const meta = span('document-meta', '');
     meta.append(span('document-state', duplicateTitle ? state + ' · ' + doc.documentId.slice(0, 6) : state));
     const milliseconds = timestamp(doc.createdAt);
