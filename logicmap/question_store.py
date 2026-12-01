@@ -159,3 +159,24 @@ def recover_interrupted(directory: Path) -> int:
             "UPDATE questions SET state = 'failed', error = ? WHERE state = 'running'",
             ("Worker stopped before completing this question. Submit the question again.",),
         ).rowcount
+
+def node_context(directory: Path, question_id: str):
+    with closing(_connect(directory)) as db:
+        db.execute("BEGIN")
+        scope = db.execute("""SELECT ns.node_id, q.document_id FROM questions q
+                            JOIN node_sessions ns ON ns.session_id=q.session_id WHERE q.id=?""", (question_id,)).fetchone()
+        if not scope:
+            return None
+        node = scope["node_id"]
+        edges = db.execute("""SELECT from_id, relation, to_id FROM logic_edges WHERE document_id=?
+                            AND (from_id=? OR to_id=?)""", (scope["document_id"], node, node)).fetchall()
+        rows = db.execute("""SELECT id, kind, text, status, page_number AS page, quote FROM logic_nodes
+                           WHERE document_id=? AND (id=? OR id IN (SELECT from_id FROM logic_edges WHERE to_id=?)
+                           OR id IN (SELECT to_id FROM logic_edges WHERE from_id=?)) ORDER BY rowid""",
+                          (scope["document_id"], node, node, node)).fetchall()
+        if not any(row["id"] == node for row in rows):
+            raise ValueError("Selected node no longer exists")
+        passages = [{"page": row["page"], "text": row["quote"]} for row in rows]
+        context = {"selectedNode": node, "nodes": [{k: row[k] for k in ("id","kind","text","status","page")} for row in rows],
+                   "edges": [dict(edge) for edge in edges]}
+        return passages, context

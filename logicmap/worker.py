@@ -14,7 +14,7 @@ from . import graph_store, question_store
 from .anchors import validate_graph
 from .extract import ExtractionError, extract
 from .parsing import InvalidUpload, ParseFailure, parse_upload
-from .qa import answer_question
+from .qa import answer_passages, answer_question
 from .storage import data_directory, initialize_storage
 
 
@@ -85,13 +85,18 @@ def process_question(
     question_id = question["questionId"]
     failure = "Could not read the saved document."
     try:
-        pages = graph_store.load_pages(directory, question["documentId"])
+        scope = question_store.node_context(directory, question_id)
+        history = question_store.history_for_question(directory, question_id)
         failure = "Could not generate a verified answer. Check the Codex login and connection."
-        if answerer is None:
-            history = question_store.history_for_question(directory, question_id)
-            answer, sources = answer_question(pages, question["prompt"], history)
+        if scope is not None:
+            passages, context = scope
+            answer, sources = answer_passages(passages, question["prompt"], history, context)
         else:
-            answer, sources = answerer(pages, question["prompt"])
+            pages = graph_store.load_pages(directory, question["documentId"])
+            if answerer is None:
+                answer, sources = answer_question(pages, question["prompt"], history)
+            else:
+                answer, sources = answerer(pages, question["prompt"])
         failure = "Could not save the answer."
         question_store.finish(directory, question_id, answer, sources)
         state = "done"

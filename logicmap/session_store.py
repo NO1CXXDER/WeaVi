@@ -19,7 +19,7 @@ def _session(row: sqlite3.Row) -> dict:
 
 def list_sessions(directory: Path) -> list[dict]:
     with closing(_connect(directory)) as connection:
-        rows = connection.execute(f"SELECT {FIELDS} FROM sessions ORDER BY updated_at DESC, rowid DESC")
+        rows = connection.execute(f"SELECT {FIELDS} FROM sessions WHERE id NOT IN (SELECT session_id FROM node_sessions) ORDER BY updated_at DESC, rowid DESC")
         return [_session(row) for row in rows]
 
 
@@ -71,3 +71,25 @@ def legacy_for_document(connection: sqlite3.Connection, document_id: str) -> str
         (session_id, document_id),
     )
     return session_id
+
+def inject(directory: Path, node_id: str, parent_id: str | None, title: str) -> dict:
+    with closing(_connect(directory)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        node = db.execute("SELECT document_id FROM logic_nodes WHERE id=?", (node_id,)).fetchone()
+        if not node:
+            raise KeyError(node_id)
+        document = node["document_id"]
+        parent = parent_id or legacy_for_document(db, document)
+        owner = db.execute("""SELECT project_id FROM sessions WHERE id=? AND document_id=?
+                            AND id NOT IN (SELECT session_id FROM node_sessions)""", (parent, document)).fetchone()
+        if not owner:
+            raise KeyError(parent)
+        found = db.execute("SELECT session_id FROM node_sessions WHERE parent_id=? AND node_id=?", (parent, node_id)).fetchone()
+        if found:
+            session = found["session_id"]
+        else:
+            session = str(uuid4())
+            db.execute("INSERT INTO sessions (id, document_id, project_id, title) VALUES (?,?,?,?)",
+                       (session, document, owner["project_id"], title))
+            db.execute("INSERT INTO node_sessions VALUES (?,?,?)", (session, parent, node_id))
+        return _session(db.execute(f"SELECT {FIELDS} FROM sessions WHERE id=?", (session,)).fetchone())

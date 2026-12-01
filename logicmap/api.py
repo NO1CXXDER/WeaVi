@@ -220,6 +220,19 @@ def save_block(document_id: str, payload: DraftBlock, request: Request):
         raise HTTPException(409, str(error)) from error
 
 
+class InjectionInput(BaseModel):
+    parentId: StrictStr | None = None
+    title: StrictStr
+
+
+@api.post("/nodes/{node_id}/session")
+def inject(node_id: str, payload: InjectionInput, request: Request):
+    try:
+        return session_store.inject(request.app.state.data_dir, node_id, payload.parentId, checked_title(payload.title))
+    except KeyError as error:
+        raise HTTPException(404, "Unknown node or conversation") from error
+
+
 @api.get("/sessions")
 def sessions(request: Request) -> list[dict]:
     return session_store.list_sessions(request.app.state.data_dir)

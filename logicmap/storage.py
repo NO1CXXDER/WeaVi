@@ -175,6 +175,10 @@ def initialize_storage(directory: Path) -> None:
         connection.execute("CREATE INDEX IF NOT EXISTS questions_session ON questions(session_id)")
         connection.execute("""CREATE TABLE IF NOT EXISTS drafts (
             document_id TEXT PRIMARY KEY REFERENCES documents(id), revision INTEGER NOT NULL DEFAULT 0)""")
+        connection.execute("""CREATE TABLE IF NOT EXISTS node_sessions (
+            session_id TEXT PRIMARY KEY REFERENCES sessions(id),
+            parent_id TEXT NOT NULL REFERENCES sessions(id), node_id TEXT NOT NULL,
+            UNIQUE(parent_id, node_id))""")
         _recover_uploads(connection, uploads)
 
 
