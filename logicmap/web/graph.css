@@ -2,8 +2,8 @@
   position: relative;
   overflow: hidden;
   isolation: isolate;
-  background: #272729;
-  color: #ffffff;
+  background: var(--canvas);
+  color: var(--ink);
 }
 .logicmap-graph .map-renderer,
 .logicmap-graph .map-guides,
@@ -22,8 +22,8 @@
   padding: 4px 7px;
   border: 1px solid transparent;
   border-radius: 5px;
-  color: #ffffff;
-  background: #252527;
+  color: var(--ink);
+  background: var(--sidebar);
   font: inherit;
   font-size: 13px;
   line-height: 1.4;
@@ -39,11 +39,16 @@
   font-size: 14px;
   font-weight: 600;
 }
-.logicmap-graph .map-label:hover,
+.logicmap-graph .map-label:hover {
+  border-color: var(--subtle);
+}
+.logicmap-graph .map-label[data-connected] {
+  border-inline-start-color: var(--focus);
+}
 .logicmap-graph .map-label[aria-pressed="true"] {
-  border-color: #2997ff;
-  background: #1d1d1f;
-  color: #ffffff;
+  border-color: var(--focus);
+  background: var(--surface);
+  color: var(--ink);
 }
 .logicmap-graph .map-fallback {
   position: absolute;
@@ -53,7 +58,7 @@
   margin: 0;
   padding: 24px;
   text-align: center;
-  color: #cccccc;
+  color: var(--ink-muted);
   font-size: 17px;
   line-height: 1.47;
 }
@@ -73,8 +78,8 @@
   padding: 3px 6px;
   font-size: 12px;
   line-height: 1.4;
-  color: #cccccc;
-  background: #2a2a2c;
+  color: var(--ink-muted);
+  background: var(--soft);
   border-radius: 5px;
   white-space: nowrap;
 }

@@ -5,10 +5,6 @@ stylesheet.rel = "stylesheet";
 stylesheet.href = new URL("./graph.css", import.meta.url).href;
 document.head.append(stylesheet);
 
-const relations = {
-  supports: "#cccccc", contradicts: "#ffffff", assumes: "#cccccc",
-  defines: "#fafafc", cites: "#7a7a7a",
-};
 const layerNames = ["위층 · 주장", "가운데층 · 가정·정의", "아래층 · 근거·방법·한계"];
 const levelZ = level => (2 - level) * 58;
 const dashed = edge => edge.relation === "assumes" || edge.relation === "defines";
@@ -19,6 +15,16 @@ export function createGraph(container, onSelect, kindNames) {
   const colors = Object.fromEntries(Object.keys(kindNames).map(kind =>
     [kind, style.getPropertyValue("--" + kind).trim()]
   ));
+  const highlight = style.getPropertyValue("--focus").trim();
+  const neutral = style.getPropertyValue("--subtle").trim();
+  const subdued = style.getPropertyValue("--line").trim();
+  const relationColors = {
+    supports: style.getPropertyValue("--ink-muted").trim(),
+    assumes: colors.assumption,
+    contradicts: colors.claim,
+    defines: colors.definition,
+    cites: neutral,
+  };
   const stage = document.createElement("div");
   const guides = document.createElement("canvas");
   const labels = document.createElement("div");
@@ -71,8 +77,8 @@ export function createGraph(container, onSelect, kindNames) {
   }
 
   function nodeColor(node) {
-    if (selected && !inSelection(node)) return "#7a7a7a";
-    if (selected === node.id) return "#2997ff";
+    if (selected && !inSelection(node)) return subdued;
+    if (selected === node.id) return highlight;
     return colors[node.kind] || colors.method;
   }
 
@@ -83,8 +89,8 @@ export function createGraph(container, onSelect, kindNames) {
   }
 
   function linkColor(link) {
-    if (selected) return touches(link, selected) ? "#2997ff" : "#7a7a7a";
-    return relations[link.relation] || relations.cites;
+    if (selected) return touches(link, selected) ? highlight : subdued;
+    return relationColors[link.relation] || neutral;
   }
 
   function linkWidth(link) {
@@ -119,10 +125,13 @@ export function createGraph(container, onSelect, kindNames) {
           else pen.lineTo(point.x, point.y);
         });
         pen.closePath();
-        pen.fillStyle = "rgba(245, 245, 247, .025)";
-        pen.strokeStyle = "rgba(204, 204, 204, .32)";
+        pen.fillStyle = colors.claim;
+        pen.globalAlpha = .025;
         pen.fill();
+        pen.strokeStyle = neutral;
+        pen.globalAlpha = .32;
         pen.stroke();
+        pen.globalAlpha = 1;
         const edge = projected.reduce((left, p) => p.x < left.x ? p : left);
         const tag = tags[level - 1];
         const caption = layerNames[level - 1] + " " + shown.filter(n => n.level === level).length + "개";
@@ -230,7 +239,7 @@ export function createGraph(container, onSelect, kindNames) {
       .nodeColor(nodeColor).nodeOpacity(.91)
       .linkColor(linkColor).linkOpacity(.72)
       .linkWidth(linkWidth)
-      .linkDirectionalArrowLength(3).linkDirectionalArrowRelPos(.8)
+      .linkDirectionalArrowColor(linkColor).linkDirectionalArrowLength(3).linkDirectionalArrowRelPos(.8)
       .warmupTicks(42).cooldownTicks(50)
       .onNodeClick(n => onSelect(n.id))
       .onEngineTick(() => {
@@ -348,7 +357,11 @@ export function createGraph(container, onSelect, kindNames) {
       buttons.get(selected)?.setAttribute("aria-pressed", "false");
       selected = id;
       buttons.get(id)?.setAttribute("aria-pressed", "true");
-      graph?.nodeColor(nodeColor).nodeVal(nodeSize).linkColor(linkColor).linkWidth(linkWidth);
+      for (const [nodeId, button] of buttons) {
+        button.toggleAttribute("data-connected", Boolean(neighbors.get(id)?.has(nodeId)));
+      }
+      graph?.nodeColor(nodeColor).nodeVal(nodeSize).linkColor(linkColor).linkWidth(linkWidth)
+        .linkDirectionalArrowColor(linkColor);
       repaint();
     },
     zoom(factor) {
