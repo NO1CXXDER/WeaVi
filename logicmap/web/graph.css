@@ -2,8 +2,8 @@
   position: relative;
   overflow: hidden;
   isolation: isolate;
-  background: radial-gradient(ellipse at 42% 32%, #193449 0%, #102334 42%, #0a1726 90%);
-  color: #eaf2fa;
+  background: var(--canvas);
+  color: var(--ink);
 }
 .logicmap-graph .map-renderer,
 .logicmap-graph .map-guides,
@@ -22,8 +22,8 @@
   padding: 2px 5px;
   border: 1px solid transparent;
   border-radius: 5px;
-  color: #e0eaf4;
-  background: rgba(12, 28, 44, .8);
+  color: var(--ink);
+  background: var(--surface);
   font: 500 11px/1.45 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", system-ui, sans-serif;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -35,8 +35,8 @@
 .logicmap-graph .map-label:hover,
 .logicmap-graph .map-label[aria-pressed="true"] {
   border-color: var(--node-color);
-  background: #142e43;
-  color: #fff;
+  background: var(--surface);
+  color: var(--ink);
 }
 .logicmap-graph .map-fallback {
   position: absolute;
@@ -46,7 +46,7 @@
   margin: 0;
   padding: 24px;
   text-align: center;
-  color: #d1dfed;
+  color: var(--ink-muted);
   font: 500 13px/1.6 system-ui, sans-serif;
 }
 .logicmap-graph .map-label[aria-pressed="true"]:not([hidden]) {
@@ -65,8 +65,8 @@
   padding: 3px 6px;
   font-size: 11px;
   line-height: 1.4;
-  color: #dae6ee;
-  background: #173044ed;
+  color: var(--ink);
+  background: var(--surface);
   border-radius: 5px;
   white-space: nowrap;
 }

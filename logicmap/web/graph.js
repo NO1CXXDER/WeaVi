@@ -86,7 +86,7 @@ export function createGraph(container, onSelect) {
         });
         pen.closePath();
         pen.fillStyle = "rgba(128, 183, 207, .023)";
-        pen.strokeStyle = "rgba(152, 189, 216, .16)";
+        pen.strokeStyle = "rgba(124, 124, 124, .44)";
         pen.fill();
         pen.stroke();
         const edge = projected.reduce((left, p) => p.x < left.x ? p : left);

@@ -1,13 +1,30 @@
 :root {
+  --ink: #212121;
+  --ink-muted: #595959;
+  --surface: #ffffff;
+  --sidebar: #f9f9f9;
+  --soft: #f2f2f2;
+  --hover: #eaeaea;
+  --selected: #e3e3e3;
+  --line: #dedede;
+  --field-border: #929292;
+  --action: #252525;
+  --action-hover: #424242;
+  --on-action: #ffffff;
+  --canvas: #f5f5f4;
+  --error: #963713;
+  --error-bg: #ffeadf;
+  --success: #226346;
+  --success-bg: #e0f3e8;
+  --progress: #285691;
+  --progress-bg: #e8eff9;
   font-family:
     -apple-system, BlinkMacSystemFont, Inter, "Apple SD Gothic Neo",
     "Noto Sans CJK KR", sans-serif;
-  color: #1b1e26;
-  background: #f6f7f9;
+  color: var(--ink);
+  background: var(--surface);
   font-synthesis: none;
-  --blue: #1267d9;
-  --ink-muted: #5d6778;
-  --line: #e0e3e9;
+  --blue: var(--action);
   --claim: #438cf4;
   --evidence: #279c77;
   --method: #798999;
@@ -82,8 +99,7 @@ p {
   gap: 18px;
   padding: 0 clamp(20px, 3vw, 52px);
   border-bottom: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.86);
-  backdrop-filter: blur(18px);
+  background: var(--surface);
   position: relative;
   z-index: 2;
 }
@@ -104,18 +120,14 @@ p {
   position: relative;
   flex: none;
   border-radius: 28%;
-  background: linear-gradient(145deg, #5da5ff, #1667ea 63%, #0d4ab6);
-  box-shadow:
-    inset 0 1px 1px #ffffff80,
-    inset 0 -1px 2px #0245a36b,
-    0 2px 5px #124c9a22;
+  background: var(--action);
 }
 .app-icon i {
   position: absolute;
   z-index: 1;
   width: 19%;
   height: 19%;
-  background: #fff;
+  background: var(--on-action);
   border-radius: 50%;
 }
 .app-icon i:nth-child(1) {
@@ -135,7 +147,7 @@ p {
   content: "";
   height: 5%;
   position: absolute;
-  background: #d6e9ff;
+  background: var(--on-action);
   transform-origin: left;
 }
 .app-icon::before {
@@ -151,7 +163,7 @@ p {
   transform: rotate(77deg);
 }
 .workspace-name {
-  border-left: 1px solid #d6dae1;
+  border-left: 1px solid var(--line);
   padding-left: 18px;
   color: var(--ink-muted);
   font-size: 13px;
@@ -169,25 +181,22 @@ p {
   padding: 9px 14px;
 }
 .quiet {
-  background: #eff1f5;
-  color: #404956;
+  background: var(--soft);
+  color: var(--ink-muted);
 }
 .quiet:hover {
-  background: #e6e9ef;
+  background: var(--hover);
 }
 .primary {
-  background: #1267d9;
-  color: #fff;
-  box-shadow:
-    inset 0 1px 0 #87b6ff60,
-    0 2px 5px #0954b31a;
+  background: var(--action);
+  color: var(--on-action);
 }
 .primary:hover {
-  background: #0d59c1;
+  background: var(--action-hover);
 }
 .account {
   margin-left: auto;
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 24px;
   padding: 7px 13px;
@@ -229,7 +238,7 @@ p {
 }
 .library {
   padding: 29px 16px 30px;
-  background: #f1f3f6;
+  background: var(--sidebar);
   border-right: 1px solid var(--line);
   min-width: 0;
 }
@@ -256,26 +265,26 @@ p {
   font-variant-numeric: tabular-nums;
   border-radius: 8px;
   padding: 1px 6px;
-  background: #e5e8ee;
-  color: #566171;
+  background: var(--soft);
+  color: var(--ink-muted);
 }
 .dropzone {
-  padding: 10px;
-  border: 1px dashed #c1cad6;
+  padding: 2px;
+  border: 1px solid transparent;
   border-radius: 14px;
   text-align: center;
 }
 .dropzone small {
   display: block;
   font-size: 10px;
-  color: #626f80;
+  color: var(--ink-muted);
   margin: 7px 0 1px;
 }
 .dropzone.drag-over,
 .dropzone.dragging,
 .dropzone[data-dragging="true"] {
   outline: 2px solid #519bf3;
-  background: #e6f1ff;
+  background: var(--selected);
 }
 .upload {
   width: 100%;
@@ -289,7 +298,7 @@ p {
 .feedback,
 #job-error {
   font-size: 12px;
-  color: #8a432e;
+  color: var(--error);
   line-height: 1.6;
   margin-top: 7px;
   overflow-wrap: anywhere;
@@ -317,12 +326,12 @@ p {
 .document:hover,
 .node-option:hover,
 .connections button:hover {
-  background: #e8edf4;
+  background: var(--hover);
 }
 .document[aria-current="true"],
 .node-option[aria-current="true"] {
-  background: #dfeafb;
-  color: #104e98;
+  background: var(--selected);
+  color: var(--ink);
 }
 .document-title {
   display: block;
@@ -335,7 +344,7 @@ p {
 .document-state {
   display: block;
   margin-top: 3px;
-  color: #5e6e81;
+  color: var(--ink-muted);
   font-size: 11px;
 }
 .list-section {
@@ -355,7 +364,7 @@ p {
   gap: 8px;
   padding: 9px 8px;
   font-size: 12px;
-  color: #465265;
+  color: var(--ink-muted);
 }
 .node-label {
   display: -webkit-box;
@@ -415,10 +424,10 @@ p {
   gap: 11px;
 }
 h1 {
-  font-size: clamp(26px, 2.6vw, 41px);
+  font-size: clamp(24px, 2.1vw, 34px);
   line-height: 1.22;
-  font-weight: 730;
-  letter-spacing: -0.055em;
+  font-weight: 650;
+  letter-spacing: -0.035em;
   overflow-wrap: anywhere;
 }
 .status,
@@ -427,23 +436,23 @@ h1 {
   align-items: center;
   gap: 5px;
   border-radius: 20px;
-  background: #e7ebf1;
+  background: var(--soft);
   padding: 4px 9px;
   font-size: 11px;
   font-weight: 650;
 }
 .status[data-state="done"] {
-  background: #daf2e6;
-  color: #206446;
+  background: var(--success-bg);
+  color: var(--success);
 }
 .status[data-state="failed"] {
-  background: #ffe9dd;
-  color: #9b411f;
+  background: var(--error-bg);
+  color: var(--error);
 }
 .status[data-state="extracting"],
 .status[data-state="parsing"] {
-  background: #e3edff;
-  color: #2158aa;
+  background: var(--progress-bg);
+  color: var(--progress);
 }
 .job-feedback {
   display: flex;
@@ -461,17 +470,16 @@ h1 {
 .inspector {
   border: 1px solid var(--line);
   border-radius: 20px;
-  background: white;
+  background: var(--surface);
   overflow: hidden;
-  box-shadow: 0 3px 12px #1a243407;
   min-width: 0;
 }
 .canvas-area {
   position: relative;
   height: clamp(360px, 59vh, 760px);
   min-width: 0;
-  color: white;
-  background: radial-gradient(ellipse at 48% 40%, #223246, #131e30 70%);
+  color: var(--ink);
+  background: var(--canvas);
   isolation: isolate;
 }
 #graph {
@@ -488,15 +496,15 @@ h1 {
   gap: 7px;
   padding: 8px 12px;
   font-size: 13px;
-  background: #142032d9;
-  border: 1px solid #ffffff26;
+  background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: 24px;
   backdrop-filter: blur(12px);
   pointer-events: none;
 }
 .canvas-caption small {
   font-size: 10px;
-  color: #c0ccde;
+  color: var(--ink-muted);
 }
 .live-dot {
   width: 6px;
@@ -513,9 +521,9 @@ h1 {
   max-width: 85%;
   transform: translate(-50%, -50%);
   text-align: center;
-  color: #d2deed;
+  color: var(--ink-muted);
   font-size: 14px;
-  background: #152339dc;
+  background: var(--surface);
   border-radius: 12px;
   padding: 10px 13px;
 }
@@ -524,8 +532,8 @@ h1 {
   bottom: 15px;
   right: 15px;
   display: flex;
-  background: #1f2d42dc;
-  border: 1px solid #ffffff36;
+  background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: 12px;
   padding: 3px;
   backdrop-filter: blur(16px);
@@ -537,11 +545,11 @@ h1 {
   width: 33px;
   padding: 0;
   border-radius: 8px;
-  color: white;
+  color: var(--ink);
   font: 20px system-ui;
 }
 .map-actions button:hover {
-  background: #ffffff22;
+  background: var(--hover);
 }
 .fit-icon {
   width: 12px;
@@ -583,7 +591,7 @@ h1 {
   line-height: 1.5;
 }
 #layers small {
-  color: #4a5667;
+  color: var(--ink-muted);
   font-size: 11px;
 }
 @media (max-width: 640px) {
@@ -614,7 +622,7 @@ h1 {
   align-items: center;
   gap: 6px;
   font-size: 11px;
-  color: #4a5667;
+  color: var(--ink-muted);
 }
 .switch {
   width: 25px;
@@ -629,11 +637,11 @@ h1 {
   width: 11px;
   height: 11px;
   border-radius: 50%;
-  background: white;
+  background: var(--surface);
   box-shadow: 0 1px 3px #0003;
 }
 .switch-label input:checked + .switch {
-  background: #1670e7;
+  background: var(--action);
 }
 .switch-label input:checked + .switch::after {
   transform: translateX(10px);
@@ -657,14 +665,14 @@ h1 {
 .book-icon {
   width: 16px;
   height: 13px;
-  border: 1.5px solid #667794;
+  border: 1.5px solid var(--ink-muted);
   border-radius: 2px 4px 3px 2px;
   position: relative;
 }
 .book-icon::after {
   content: "";
   height: 11px;
-  border-left: 1px solid #667794;
+  border-left: 1px solid var(--ink-muted);
   position: absolute;
   left: 3px;
 }
@@ -674,8 +682,8 @@ h1 {
   padding: 16px 18px;
 }
 .kind-pill {
-  color: #354b65;
-  background: color-mix(in srgb, var(--node-color, #5f98d5) 16%, white);
+  color: var(--ink);
+  background: color-mix(in srgb, var(--node-color, #5f98d5) 16%, var(--surface));
 }
 .kind-pill::before {
   content: "";
@@ -710,10 +718,10 @@ h1 {
   overflow: auto;
   max-height: clamp(155px, 29vh, 345px);
   padding: 13px;
-  background: #f5f6f9;
-  border: 1px solid #e5e8ed;
+  background: var(--soft);
+  border: 1px solid var(--line);
   border-radius: 12px;
-  color: #384455;
+  color: var(--ink-muted);
   font:
     14px/1.64 Georgia,
     "Noto Serif CJK KR",
@@ -747,10 +755,10 @@ dialog {
   padding: 0;
   width: min(400px, calc(100% - 36px));
   max-height: 90vh;
-  border: 1px solid #ffffffdf;
+  border: 1px solid var(--line);
   border-radius: 24px;
-  color: #171b24;
-  background: rgba(253, 254, 255, 0.98);
+  color: var(--ink);
+  background: var(--surface);
   box-shadow: 0 25px 90px #18243a38;
 }
 dialog::backdrop {
@@ -769,7 +777,7 @@ dialog h2 {
   letter-spacing: -1.1px;
 }
 #auth-help {
-  color: #526075;
+  color: var(--ink-muted);
   font-size: 14px;
   line-height: 1.6;
   margin: 8px 0 18px;
@@ -785,8 +793,8 @@ dialog label {
 }
 #token {
   width: 100%;
-  background: white;
-  border: 1px solid #bbc4d2;
+  background: var(--surface);
+  border: 1px solid var(--field-border);
   border-radius: 9px;
   padding: 10px 12px;
 }
@@ -797,7 +805,7 @@ dialog small {
   line-height: 1.55;
 }
 #auth-message {
-  color: #9d442b;
+  color: var(--error);
   font-size: 12px;
   margin-top: 10px;
 }
@@ -854,7 +862,7 @@ dialog small {
   }
   .library {
     padding: 12px 14px;
-    background: #f7f8fa;
+    background: var(--sidebar);
     border-right: 0;
     border-bottom: 1px solid var(--line);
     display: grid;
@@ -898,7 +906,7 @@ dialog small {
     align-items: center;
     gap: 6px;
     padding: 5px 8px;
-    background: #edf0f5;
+    background: var(--soft);
   }
   .document-title {
     font-size: 12px;
@@ -965,21 +973,21 @@ dialog small {
   display: inline-block;
   font-size: 10px;
   font-weight: 650;
-  color: #4f6e92;
+  color: var(--ink-muted);
   margin-bottom: 2px;
 }
 .connections .node-label {
-  color: #384455;
+  color: var(--ink-muted);
 }
 .document[aria-current="true"] .document-state {
-  color: #38689b;
+  color: var(--ink-muted);
 }
 
 .new-note {
   width: 100%;
   margin-top: 8px;
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--surface);
 }
 #export-md {
   margin-left: auto;
@@ -997,10 +1005,10 @@ dialog small {
   display: block;
   width: 100%;
   padding: 10px 12px;
-  border: 1px solid #bbc4d2;
+  border: 1px solid var(--field-border);
   border-radius: 9px;
   color: inherit;
-  background: #fff;
+  background: var(--surface);
   font: inherit;
 }
 #note-title {
@@ -1019,7 +1027,7 @@ dialog small {
 #note-reader {
   padding: clamp(20px, 4vw, 56px);
   min-height: min(48vh, 400px);
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 20px;
 }
@@ -1058,13 +1066,13 @@ dialog small {
   .folded .library button { width: 100%; position: relative; padding: 9px 0; }
   .folded .library button:is(:hover,:focus-visible)::after {
     content: attr(aria-label); position: absolute; z-index: 5; left: 100%; top: 0;
-    background: #203042; color: white; border-radius: 5px; padding: 5px 8px; white-space: nowrap;
+    background: var(--action); color: var(--on-action); border-radius: 5px; padding: 5px 8px; white-space: nowrap;
   }
 }
 @media (max-width: 700px) {
   #drawer-shade { position: fixed; inset: 54px 0 0; background: #12203055; z-index: 8; }
   .workspace .library { position: fixed; inset: 54px auto 0 0; width: min(310px, 86vw);
-    display: block; overflow-y: auto; z-index: 9; background: #f7f8fa; }
+    display: block; overflow-y: auto; z-index: 9; background: var(--sidebar); }
   .workspace.folded .library { display: none; }
   .library .document-list, .library .node-list { display: block; }
   .library .document, .library .node-option { width: 100%; max-width: none; }
