@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   --ink: #212121;
   --ink-muted: #595959;
   --surface: #ffffff;
@@ -31,6 +32,28 @@
   --assumption: #c89732;
   --limitation: #dc853a;
   --definition: #946ae1;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #ececec;
+  --ink-muted: #b4b4b4;
+  --surface: #212121;
+  --sidebar: #181818;
+  --soft: #2b2b2b;
+  --hover: #343434;
+  --selected: #404040;
+  --line: #424242;
+  --field-border: #757575;
+  --action: #ededed;
+  --action-hover: #d2d2d2;
+  --on-action: #202020;
+  --canvas: #191919;
+  --error: #ffb59b;
+  --error-bg: #492b22;
+  --success: #93dbb7;
+  --success-bg: #1c382c;
+  --progress: #adceff;
+  --progress-bg: #263648;
 }
 * {
   box-sizing: border-box;
@@ -194,8 +217,27 @@ p {
 .primary:hover {
   background: var(--action-hover);
 }
-.account {
+#theme {
   margin-left: auto;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+#theme:focus-visible {
+  outline: 3px solid #88bdfa;
+  outline-offset: 2px;
+}
+@media (max-width: 560px) {
+  .workspace-name { display: none; }
+  .menubar { column-gap: 6px; padding-inline: 8px; }
+  #theme { font-size: 12px; padding-inline: 4px; }
+}
+.account {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 24px;
@@ -1082,4 +1124,9 @@ dialog small {
 .source-wide .source { max-height: 60svh; }
 @media (min-width: 1001px) {
   .reading-layout.source-wide { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+
+@media (max-width: 360px) {
+  .menubar { gap: 4px; padding-inline: 6px; }
+  .brand .app-icon { display: none; }
 }
