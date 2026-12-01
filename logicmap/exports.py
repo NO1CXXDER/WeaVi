@@ -64,7 +64,7 @@ def markdown_export(directory: Path, document_id: str) -> tuple[str, str] | None
     graph = get_graph(directory, document_id, include_document=True)
     if graph is None:
         return None
-    state = graph["state"] or "작업 기록 없음"
+    state = "작성 중" if graph["type"] == "draft" else graph["state"] or "작업 기록 없음"
     lines = [f"# {_literal(graph['title'])}", "", f"처리 상태 · {state}", "", "## 논리 노드", ""]
     labels = {}
     for number, node in enumerate(graph["nodes"], start=1):
@@ -73,9 +73,11 @@ def markdown_export(directory: Path, document_id: str) -> tuple[str, str] | None
         quote = anchor["quote"]
         # A quotation containing Markdown fences must remain literal, including raw HTML.
         fence = "`" * max(3, 1 + max((len(run) for run in re.findall(r"`+", quote)), default=0))
+        location = (f"작성 블록 {anchor['page']} · 작성 내용 또는 출처 메모" if node["status"] == "user_created"
+                    else f"원문 · {anchor['page']}쪽 · 문자 [{anchor['charStart']}, {anchor['charEnd']})")
         lines.extend([
             f"### {label} · {KINDS[node['kind']]}", "", _literal(node["text"]), "",
-            f"원문 · {anchor['page']}쪽 · 문자 [{anchor['charStart']}, {anchor['charEnd']})", "",
+            location, "",
             fence, quote, fence, "",
         ])
     if not labels:

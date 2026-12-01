@@ -543,7 +543,7 @@ dialog input, dialog textarea {
   .document-header { position: absolute; z-index: 4; top: 8px; left: 60px; max-width: calc(100% - 84px); padding: 3px 12px; background: var(--surface); border-radius: 12px; }
   .workspace-scroll { grid-row: 2; padding: 0; }
   .reading-layout, .reading-layout:has(> .inspector:not([hidden])) { position: relative; display: block; max-width: none; }
-  .map-panel { height: 100%; border: 0; border-radius: 0; grid-template-rows: minmax(0, 1fr) auto auto; }
+  .map-panel { height: 100%; border: 0; border-radius: 0; grid-template-rows: minmax(0, 1fr); }
   .canvas-caption { top: 66px; }
   .reading-layout .inspector { position: absolute; z-index: 5; inset: 60px 12px 14px auto; width: min(390px, 40%); }
   .reading-layout.source-wide .inspector { width: min(640px, 50%); }
@@ -558,3 +558,17 @@ dialog input, dialog textarea {
 #draft-targets label { display: flex; align-items: baseline; gap: 8px; }
 #draft-targets input { width: auto; }
 #draft-form textarea { width: 100%; resize: vertical; }
+#inject { position: absolute; bottom: 66px; right: 16px; width: 46px; height: 46px; display: grid; place-items: center; background: var(--primary); color: white; border-radius: 50%; touch-action: none; cursor: grab; z-index: 4; }
+#inject span { border: 1.5px solid currentColor; border-radius: 8px 8px 8px 2px; width: 24px; line-height: 15px; font-weight: bold; }
+#inject.dragging { pointer-events: none; cursor: grabbing; }
+#inject[aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: 3px; }
+.graph-message { pointer-events: none; }
+
+.map-settings .map-actions { position: static; margin-block: 8px; }
+.map-settings .map-footer, .map-settings .map-meta { padding-inline: 0; }
+.map-settings #layers { flex-direction: column; }
+#inject { bottom: 18px; }
+@media (min-width: 834px) {
+  .reading-layout:has(> .inspector:not([hidden])) #inject { right: calc(min(390px, 40%) + 24px); }
+  .reading-layout.source-wide:has(> .inspector:not([hidden])) #inject { right: calc(min(640px, 50%) + 24px); }
+}

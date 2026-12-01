@@ -10,7 +10,7 @@ const levelZ = level => (2 - level) * 58;
 const dashed = edge => edge.relation === "assumes" || edge.relation === "defines";
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function createGraph(container, onSelect, kindNames) {
+export function createGraph(container, onSelect, kindNames, onBackground) {
   const style = getComputedStyle(container);
   const colors = Object.fromEntries(Object.keys(kindNames).map(kind =>
     [kind, style.getPropertyValue("--" + kind).trim()]
@@ -246,6 +246,7 @@ export function createGraph(container, onSelect, kindNames) {
       .linkDirectionalArrowColor(linkColor).linkDirectionalArrowLength(3).linkDirectionalArrowRelPos(.8)
       .warmupTicks(42).cooldownTicks(50)
       .onNodeClick(n => onSelect(n.id))
+      .onBackgroundClick(() => onBackground?.())
       .onEngineTick(() => {
         if (fitOnTick) {
           fitOnTick = false;
@@ -313,6 +314,19 @@ export function createGraph(container, onSelect, kindNames) {
   }
 
   return {
+    nodeAt(x, y) {
+      if (!graph || !container.contains(document.elementFromPoint(x, y))) return null;
+      const label = document.elementFromPoint(x, y)?.closest('.map-label');
+      if (label) return label.dataset.nodeId;
+      const rect = container.getBoundingClientRect();
+      let nearest = null, distance = 18;
+      for (const node of nodes.filter(visible)) {
+        const p = project(node);
+        const d = Math.hypot(x - rect.left - p.x, y - rect.top - p.y);
+        if (d < distance) { nearest = node.id; distance = d; }
+      }
+      return nearest;
+    },
     get available() { return Boolean(graph); },
     setData(data) {
       if (!graph) return;
@@ -342,6 +356,7 @@ export function createGraph(container, onSelect, kindNames) {
         button.type = "button";
         button.className = "map-label";
         button.dataset.kind = n.kind;
+        button.dataset.nodeId = n.id;
         button.textContent = n.shortLabel || kindNames[n.kind] || n.kind;
         button.hidden = true;
         button.setAttribute("aria-pressed", "false");

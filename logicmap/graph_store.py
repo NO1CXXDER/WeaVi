@@ -146,7 +146,8 @@ def get_graph(directory: Path, document_id: str, *, include_document: bool = Fal
         # Hold a single snapshot while reading both halves of the graph during retries.
         connection.execute("BEGIN")
         document = connection.execute(
-            """SELECT d.title, d.type, j.state FROM documents AS d
+            """SELECT d.title, CASE WHEN EXISTS (SELECT 1 FROM drafts WHERE document_id=d.id)
+               THEN 'draft' ELSE d.type END AS type, j.state FROM documents AS d
                LEFT JOIN jobs AS j ON d.id = j.document_id WHERE d.id = ?""", (document_id,),
         ).fetchone()
         if document is None:

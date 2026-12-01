@@ -1,10 +1,10 @@
 const el = id => document.getElementById(id);
 
-function sourceList(sources) {
+function sourceList(sources, authored) {
   return sources.map(({page, quote}) => {
     const item = document.createElement('blockquote');
     const label = document.createElement('strong');
-    label.textContent = 'p. ' + page;
+    label.textContent = (authored ? '작성 블록 ' : 'p. ') + page;
     item.append(label, document.createTextNode('  ' + quote));
     return item;
   });
@@ -22,6 +22,8 @@ function answerText(question) {
 export function createComposer({request, upload, requireLogin, displayError, openChat, onQuestionSaved}) {
   let documentId;
   let sessionId = null;
+  let authored = false;
+  let nodeLabel = null;
   let selectedFile = null;
   let sending = false;
   let view = new AbortController();
@@ -43,10 +45,12 @@ export function createComposer({request, upload, requireLogin, displayError, ope
 
   function update() {
     prompt.placeholder = selectedFile ? '지도에서 집중할 분석 주제 (선택)' :
+      nodeLabel ? nodeLabel + '의 내용과 연결 관계를 물어보세요' :
       sessionId ? '이 대화에서 논문에 대해 물어보세요' :
       documentId ? '이 논문에 대해 물어보세요' : '논문을 첨부하고 분석 주제를 입력하세요';
     prompt.disabled = sending;
     el('attach').disabled = sending;
+    el('attach').hidden = Boolean(nodeLabel);
     el('remove-attachment').disabled = sending;
     el('attachment-name').hidden = el('remove-attachment').hidden = !selectedFile;
     el('attachment-name').textContent = selectedFile?.name ?? '';
@@ -63,7 +67,7 @@ export function createComposer({request, upload, requireLogin, displayError, ope
     el('answer').hidden = !latest;
     el('answer-question').textContent = latest?.prompt ?? '';
     el('answer-text').textContent = latest ? answerText(latest) : '';
-    el('answer-sources').replaceChildren(...sourceList(latest?.sources ?? []));
+    el('answer-sources').replaceChildren(...sourceList(latest?.sources ?? [], authored));
     const historyList = el('answer-history');
     const expanded = new Set([...historyList.querySelectorAll('details[open]')].map(item => item.dataset.questionId));
     const entries = previous.map(record => {
@@ -74,7 +78,7 @@ export function createComposer({request, upload, requireLogin, displayError, ope
       heading.textContent = record.prompt;
       const answer = document.createElement('p');
       answer.textContent = answerText(record);
-      entry.append(heading, answer, ...sourceList(record.sources ?? []));
+      entry.append(heading, answer, ...sourceList(record.sources ?? [], authored));
       return entry;
     });
     historyList.replaceChildren(...entries);
@@ -108,9 +112,11 @@ export function createComposer({request, upload, requireLogin, displayError, ope
   }
 
   function openDocument(doc, session = null) {
+    authored = doc?.draftRevision != null;
     const nextDocument = doc && doc.type !== 'note' ? doc.documentId : null;
     const activeSession = nextDocument && session?.documentId === nextDocument ? session : null;
     const nextSession = activeSession?.sessionId ?? null;
+    nodeLabel = activeSession?.nodeLabel ?? null;
     el('chat-heading').textContent = activeSession?.title ?? '대화';
     el('chat-heading').title = activeSession?.title ?? '';
     el('chat-empty').textContent = activeSession ? '이 대화의 첫 질문을 입력하세요.' : '아직 이 논문에 대한 질문이 없어요.';
@@ -134,7 +140,7 @@ export function createComposer({request, upload, requireLogin, displayError, ope
 
   el('attach').addEventListener('click', () => { if (requireLogin()) picker.click(); });
   function stage(file) {
-    if (!file || sending) return;
+    if (!file || sending || nodeLabel) return;
     if (!/\.(pdf|md|txt)$/i.test(file.name) || file.size > 20 * 1024 * 1024) {
       status('PDF, MD, TXT 파일을 20 MiB 이하로 첨부하세요.');
       return;

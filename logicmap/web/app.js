@@ -44,12 +44,17 @@ let documents = [];
 let projects = null;
 let sessions = [];
 let activeSession = null;
+let nodeSession = null;
+let pickingNode = false;
+let injectionRequest = 0;
+let injectionHover = null;
 const lastSessionKey = 'lovis.active-session';
 let documentId = null;
 let job = null;
 let graph = emptyGraph();
 let graphView;
 let graphVersion = '';
+let savingDraft = false;
 let selectedId = null;
 let activePanel = null;
 const panelScroll = {inspector: 0, chat: 0};
@@ -180,7 +185,7 @@ function renderOverview(visible) {
   const items = nodes.map(node => {
     const item = button('overview-node', () => selectNode(node.id));
     item.dataset.nodeId = node.id;
-    const meta = [node.shortLabel, 'p. ' + node.anchor.page];
+    const meta = [node.shortLabel, (node.status === 'user_created' ? '작성 블록 ' : 'p. ') + node.anchor.page];
     if (node.kind === 'claim') meta.push('지지 근거 ' + (support.get(node.id)?.size ?? 0) + '개');
     item.append(span('overview-meta', meta.join(' · ')), span('overview-text', node.text));
     return item;
@@ -204,12 +209,15 @@ function applyFilters() {
   const visible = graph.nodes.filter(node =>
     levels.includes(node.level) && (!focus || neighborhood.has(node.id)));
   el('inspector-toggle').disabled = !graph.nodes.length;
+  el('inject').hidden = !graph.nodes.length;
   const inspecting = Boolean(selectedId);
   el('claim-overview').hidden = inspecting;
   el('overview-back').hidden = !inspecting;
   el('node-detail').hidden = !inspecting;
   if (inspecting) {
-    el('inspector-heading').textContent = '원문 검증';
+    const authored = graph.nodes.find(node => node.id === selectedId)?.status === 'user_created';
+    el('inspector-heading').textContent = authored ? '작성한 노드' : '원문 검증';
+    el('source-heading').textContent = authored ? '작성 내용 · 출처 메모' : '원문 페이지';
     el('overview-back').textContent = graph.nodes.some(node => node.kind === 'claim' && levels.includes(node.level)) ? '주장 목록으로' : '노드 목록으로';
   } else {
     renderOverview(visible);
@@ -252,6 +260,7 @@ function centerSourceMark(source, mark) {
 async function selectNode(id) {
   const node = graph.nodes.find(item => item.id === id);
   if (!node) return;
+  if (pickingNode) return injectNode(id);
   const moveFocus = document.activeElement?.matches('.map-label, .overview-node, .connection');
   if (!selectedId || node.kind === 'claim') overviewOrigin = node.id;
   clearDetail();
@@ -309,6 +318,7 @@ function setSession(session) {
 }
 
 function resetView(id, session = null) {
+  clearInjection();
   viewRequest.abort();
   viewRequest = new AbortController();
   documentId = id;
@@ -402,8 +412,9 @@ function openDocument(doc, session = null) {
     resetView(doc.documentId, session);
   } else {
     const changed = activeSession?.sessionId !== session?.sessionId;
+    if (changed) clearInjection();
     setSession(session);
-    composer.openDocument(doc, session);
+    composer.openDocument(doc, nodeSession ?? session);
     if (changed) {
       panelScroll.chat = 0;
       el('chat-scroll').scrollTop = 0;
@@ -414,6 +425,7 @@ function openDocument(doc, session = null) {
 }
 
 function openSession(session) {
+  clearInjection();
   const paper = documents.find(d => d.documentId === session.documentId);
   if (!paper) return;
   const opened = openDocument(paper, session);
@@ -449,7 +461,7 @@ async function poll() {
   const credential = token;
   if (!credential) return;
   try {
-    await refresh();
+    if (!savingDraft) await refresh();
   } catch (error) {
     if (credential === token) message('job-error', displayError(error));
   } finally {
@@ -530,7 +542,7 @@ async function uploadFile(file, analysisFocus = '', showPaper = true) {
       type: file.name.split('.').pop().toLowerCase(), state: 'uploaded',
     };
     documents = [paper, ...documents.filter(doc => doc.documentId !== paper.documentId)];
-    if (showPaper && !signal.aborted) await openDocument(paper);
+    if (showPaper && !signal.aborted) { await openDocument(paper); setSidebarFolded(true); }
     else renderDocuments();
     clearTimeout(timer);
     if (credential === token) timer = setTimeout(poll, 0);
@@ -741,7 +753,10 @@ function closePanel() {
 for (const name of ['inspector', 'chat']) {
   el(name + '-close').addEventListener('click', closePanel);
   el(name + '-toggle').addEventListener('click', () => {
-    if (activePanel === name) return closePanel();
+    if (name === 'chat' && nodeSession) {
+      clearInjection();
+      composer.openDocument(documents.find(d => d.documentId === documentId), activeSession);
+    } else if (activePanel === name) return closePanel();
     setPanel(name);
     el(name + '-heading').focus({preventScroll: true});
   });
@@ -773,7 +788,13 @@ el('fit').addEventListener('click', () => graphView?.fit());
 
 resetView(null);
 import('./graph.js').then(({ createGraph }) => {
-  graphView = createGraph(el('graph'), selectNode, kinds);
+  graphView = createGraph(el('graph'), selectNode, kinds, () => {
+    cancelPicking();
+    clearDetail();
+    el('focus').checked = false;
+    applyFilters();
+    setPanel(null);
+  });
   graphView.setData(graph);
   applyFilters();
 }).catch(() => {
@@ -787,8 +808,6 @@ else openAuth();
 const sidebarMedia = matchMedia('(max-width: 833px)');
 const sidebarToggle = el('sidebar-toggle');
 const workspace = document.querySelector('.workspace');
-let desktopFolded = true;
-try { desktopFolded = localStorage.getItem('logicmap.sidebar.folded') !== 'false'; } catch {}
 function setSidebarFolded(folded) {
   workspace.classList.toggle('folded', folded);
   sidebarToggle.setAttribute('aria-expanded', String(!folded));
@@ -796,7 +815,7 @@ function setSidebarFolded(folded) {
   sidebarToggle.setAttribute('aria-label', sidebarToggle.title);
   el('drawer-shade').hidden = folded || !sidebarMedia.matches;
 }
-function closeMobileSidebar() {
+function closeLibrary() {
   if (!workspace.classList.contains('folded')) {
     setSidebarFolded(true);
     sidebarToggle.focus({preventScroll:true});
@@ -805,22 +824,19 @@ function closeMobileSidebar() {
 sidebarToggle.addEventListener('click', () => {
   const folded = !workspace.classList.contains('folded');
   setSidebarFolded(folded);
-  if (!sidebarMedia.matches) {
-    desktopFolded = folded;
-    try { localStorage.setItem('logicmap.sidebar.folded', String(folded)); } catch {}
-  }
+
 });
-el('drawer-shade').addEventListener('click', closeMobileSidebar);
+el('drawer-shade').addEventListener('click', closeLibrary);
 el('library').addEventListener('click', event => {
-  if (event.target.closest('.document, .node-option, .session-option, .menu-tools button')) closeMobileSidebar();
+  if (event.target.closest('.document, .node-option, .session-option, .menu-tools button')) closeLibrary();
 });
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
-  if (!workspace.classList.contains('folded')) closeMobileSidebar();
+  if (!workspace.classList.contains('folded')) closeLibrary();
   else closePanel();
 });
-sidebarMedia.addEventListener('change', () => setSidebarFolded(sidebarMedia.matches || desktopFolded));
-setSidebarFolded(sidebarMedia.matches || desktopFolded);
+sidebarMedia.addEventListener('change', () => setSidebarFolded(true));
+setSidebarFolded(true);
 
 el('source-expand').addEventListener('click', () => {
   const expanded = el('graph-reader').classList.toggle('source-wide');
@@ -871,6 +887,10 @@ el('draft-edit').onclick = () => editDraft('block', graph.nodes.find(n => n.id =
 el('draft-cancel').onclick = () => el('draft-dialog').close();
 el('draft-form').onsubmit = async event => {
   event.preventDefault();
+  if (savingDraft) return;
+  savingDraft = true;
+  ++listRevision;
+  ++syncRevision;
   const {mode, node, doc} = draftEditor;
   const submit = event.submitter;
   submit.disabled = true;
@@ -890,5 +910,90 @@ el('draft-form').onsubmit = async event => {
     el('draft-dialog').close();
     setSidebarFolded(true);
   } catch (error) { el('draft-error').textContent = displayError(error); }
-  finally { submit.disabled = false; }
+  finally { submit.disabled = false; savingDraft = false; }
 };
+
+function cancelPicking() {
+  pickingNode = false;
+  clearTimeout(injectionHover);
+  el('inject').setAttribute('aria-pressed', 'false');
+  if (el('graph-message').dataset.picking) {
+    delete el('graph-message').dataset.picking;
+    message('graph-message', '');
+  }
+}
+function clearInjection() {
+  ++injectionRequest;
+  nodeSession = null;
+  cancelPicking();
+}
+async function injectNode(id) {
+  const node = graph.nodes.find(n => n.id === id);
+  if (!node) return;
+  const requestId = ++injectionRequest;
+  cancelPicking();
+  const doc = documents.find(d => d.documentId === documentId);
+  try {
+    const session = await request('/nodes/' + encodeURIComponent(id) + '/session', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({parentId: activeSession?.sessionId, title: '노드 인젝션 · ' + node.shortLabel}),
+    });
+    if (requestId !== injectionRequest) return;
+    nodeSession = {...session, nodeLabel: node.shortLabel};
+    await selectNode(id);
+    if (requestId !== injectionRequest || selectedId !== id) return;
+    composer.openDocument(doc, nodeSession);
+    setPanel('chat');
+    setSidebarFolded(true);
+    el('prompt').focus({preventScroll:true});
+  } catch (error) {
+    if (requestId === injectionRequest) message('job-error', displayError(error));
+  }
+}
+const injector = el('inject');
+let drag = null;
+injector.addEventListener('pointerdown', event => {
+  if (event.button !== 0) return;
+  drag = {x:event.clientX, y:event.clientY, moved:false, target:null};
+  injector.setPointerCapture(event.pointerId);
+});
+injector.addEventListener('pointermove', event => {
+  if (!drag) return;
+  const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+  if (!drag.moved && Math.hypot(dx,dy) < 5) return;
+  drag.moved = true;
+  injector.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+  injector.classList.add('dragging');
+  const target = graphView?.nodeAt(event.clientX, event.clientY);
+  if (drag.target === target) return;
+  clearTimeout(injectionHover);
+  drag.target = target;
+  graphView?.select(target ?? selectedId);
+  if (target) injectionHover = setTimeout(() => {
+    if (drag?.target === target) { endDrag(); injectNode(target); }
+  }, 320);
+});
+function endDrag() {
+  clearTimeout(injectionHover);
+  drag = null;
+  injector.classList.remove('dragging');
+  injector.style.transform = '';
+  graphView?.select(selectedId);
+}
+injector.addEventListener('pointerup', () => {
+  if (!drag) return;
+  const {target, moved} = drag;
+  endDrag();
+  if (target) injectNode(target);
+  else if (!moved) chooseInjection();
+});
+injector.addEventListener('pointercancel', endDrag);
+injector.addEventListener('click', event => { if (event.detail === 0) chooseInjection(); });
+function chooseInjection() {
+  if (pickingNode) return cancelPicking();
+  pickingNode = true;
+  injector.setAttribute('aria-pressed','true');
+  el('graph-message').dataset.picking = 'true';
+  message('graph-message','대화할 노드를 선택하세요.');
+}
+document.addEventListener('keydown', event => { if (event.key === 'Escape') { endDrag(); cancelPicking(); } });
