@@ -104,24 +104,21 @@
             <div class="map-footer">
               <fieldset id="layers">
                 <legend class="sr-only">지도에 표시할 층</legend>
-                <label
-                  ><input type="checkbox" checked value="1" /><i
-                    class="layer-dot claim"
-                  ></i
-                  >주장</label
-                >
-                <label
-                  ><input type="checkbox" checked value="2" /><i
-                    class="layer-dot assumption"
-                  ></i
-                  >가정·정의</label
-                >
-                <label
-                  ><input type="checkbox" checked value="3" /><i
-                    class="layer-dot evidence"
-                  ></i
-                  >근거·방법·한계</label
-                >
+                <label>
+                  <input type="checkbox" checked value="1" />
+                  <i class="layer-dot claim" aria-hidden="true"></i>
+                  <span><strong>위층 · 주장</strong><small>논문이 제시하는 결론</small></span>
+                </label>
+                <label>
+                  <input type="checkbox" checked value="2" />
+                  <i class="layer-dot assumption" aria-hidden="true"></i>
+                  <span><strong>가운데층 · 가정·정의</strong><small>결론이 전제하는 조건과 용어의 뜻</small></span>
+                </label>
+                <label>
+                  <input type="checkbox" checked value="3" />
+                  <i class="layer-dot evidence" aria-hidden="true"></i>
+                  <span><strong>아래층 · 근거·방법·한계</strong><small>결론을 뒷받침하는 자료, 연구 방법과 한계</small></span>
+                </label>
               </fieldset>
               <label class="switch-label"
                 ><input type="checkbox" id="focus" /><span
