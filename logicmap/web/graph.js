@@ -17,7 +17,7 @@ export function createGraph(container, onSelect, kindNames) {
   ));
   const highlight = style.getPropertyValue("--focus").trim();
   const neutral = style.getPropertyValue("--subtle").trim();
-  const subdued = style.getPropertyValue("--line").trim();
+  const subdued = colors.method;
   const relationColors = {
     supports: style.getPropertyValue("--ink-muted").trim(),
     assumes: colors.assumption,
@@ -236,8 +236,8 @@ export function createGraph(container, onSelect, kindNames) {
       .nodeLabel(() => "").linkLabel(() => "")
       .nodeResolution(20).nodeRelSize(4)
       .nodeVal(nodeSize)
-      .nodeColor(nodeColor).nodeOpacity(.91)
-      .linkColor(linkColor).linkOpacity(.72)
+      .nodeColor(nodeColor).nodeOpacity(1)
+      .linkColor(linkColor).linkOpacity(.9)
       .linkWidth(linkWidth)
       .linkDirectionalArrowColor(linkColor).linkDirectionalArrowLength(3).linkDirectionalArrowRelPos(.8)
       .warmupTicks(42).cooldownTicks(50)
@@ -259,9 +259,9 @@ export function createGraph(container, onSelect, kindNames) {
     graph.controls().addEventListener("change", repaint);
     graph.controls().addEventListener("start", () => { fitOnTick = fitOnSettle = false; });
     for (const light of graph.lights()) {
-      if (light.isAmbientLight) light.intensity = 1.65;
+      if (light.isAmbientLight) light.intensity = 1.0;
       if (light.isDirectionalLight) {
-        light.intensity = 3.2;
+        light.intensity = 2.0;
         light.position.set(-240, -280, 390);
       }
     }
