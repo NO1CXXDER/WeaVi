@@ -2,8 +2,8 @@
   position: relative;
   overflow: hidden;
   isolation: isolate;
-  background: var(--canvas);
-  color: var(--ink);
+  background: radial-gradient(ellipse at 55% 40%, #142634, var(--canvas) 75%);
+  color: var(--hud-ink);
 }
 .logicmap-graph .map-renderer,
 .logicmap-graph .map-guides,
@@ -19,15 +19,17 @@
   top: 0;
   left: 0;
   margin: 0;
-  padding: 2px 7px;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  color: var(--ink);
-  background: var(--sidebar);
+  padding: 2px 6px 2px 7px;
+  border: 1px solid var(--hud-line);
+  border-inline-start: 2px solid var(--badge-color);
+  border-radius: 0 5px 0 0;
+  color: var(--hud-ink);
+  background: #101e29;
   font: inherit;
   font-size: 13px;
   line-height: 1.4;
   font-weight: 400;
+  font-variant-numeric: tabular-nums;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -36,19 +38,26 @@
   text-align: left;
 }
 .logicmap-graph .map-label[data-kind="claim"] {
+  color: var(--hud-yellow);
   font-size: 14px;
   font-weight: 600;
 }
-.logicmap-graph .map-label:hover {
-  border-color: var(--subtle);
+.logicmap-graph.has-selection .map-label:where([aria-pressed="false"]:not([data-connected])) {
+  color: var(--hud-muted);
+  border-color: var(--hud-line);
 }
-.logicmap-graph .map-label[data-connected] {
-  border-inline-start-color: var(--focus);
-}
+.logicmap-graph .map-label:hover,
+.logicmap-graph .map-label[data-connected] { border-color: var(--hud-cyan); }
 .logicmap-graph .map-label[aria-pressed="true"] {
-  border-color: var(--focus);
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--hud-yellow);
+  color: var(--canvas);
+  border-color: var(--hud-yellow);
+  box-shadow: 0 0 10px rgb(243 237 77 / 22%);
+}
+.logicmap-graph .map-label:focus-visible {
+  outline: 2px solid var(--hud-ink);
+  outline-offset: 2px;
+  z-index: 1;
 }
 .logicmap-graph .map-fallback {
   position: absolute;
@@ -58,7 +67,7 @@
   margin: 0;
   padding: 24px;
   text-align: center;
-  color: var(--ink-muted);
+  color: var(--hud-muted);
   font-size: 17px;
   line-height: 1.47;
 }
@@ -68,11 +77,13 @@
   left: 0;
   z-index: 1;
   pointer-events: none;
-  padding: 3px 6px;
+  padding: 3px 7px;
+  border-inline-start: 2px solid var(--hud-cyan);
+  border-bottom: 1px solid var(--hud-line);
+  background: #101e29;
+  color: var(--hud-muted);
   font-size: 12px;
   line-height: 1.4;
-  color: var(--ink-muted);
-  background: var(--soft);
-  border-radius: 5px;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }

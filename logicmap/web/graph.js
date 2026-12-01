@@ -7,6 +7,38 @@ document.head.append(stylesheet);
 
 const layerNames = ["위층 · 주장", "가운데층 · 가정·정의", "아래층 · 근거·방법·한계"];
 const levelZ = level => (2 - level) * 58;
+function planeCorners(shown) {
+  const [left, right, near, far] = shown.reduce((b, n) => [
+    Math.min(b[0], n.x), Math.max(b[1], n.x), Math.min(b[2], n.y), Math.max(b[3], n.y),
+  ], [-55, 55, -44, 44]);
+  return [[left-10, near-10], [right+10, near-10], [right+10, far+10], [left-10, far+10]];
+}
+
+function shapeCrystal(mesh, _position, node) {
+  // Project the native four-sided sphere rings onto planar facets once per shared geometry.
+  const geometry = mesh.geometry;
+  if (!geometry.userData.crystal) {
+    const points = geometry.getAttribute("position");
+    const radius = geometry.parameters.radius;
+    for (let i = 0; i < points.count; i++) {
+      const x = points.getX(i), y = points.getY(i), z = points.getZ(i);
+      const scale = radius / (Math.abs(x) + Math.abs(y) + Math.abs(z));
+      points.setXYZ(i, x * scale, y * scale, z * scale);
+    }
+    points.needsUpdate = true;
+    geometry.userData.crystal = true;
+  }
+  mesh.rotation.x = Math.PI / 2;
+  mesh.scale.y = node.kind === "claim" ? 1.45 : node.kind === "evidence" ? .64 : 1;
+  const material = mesh.material;
+  if (!material.flatShading) {
+    material.flatShading = true;
+    material.emissive.copy(material.color);
+    material.emissiveIntensity = .22;
+    material.needsUpdate = true;
+  }
+}
+
 const dashed = edge => edge.relation === "assumes" || edge.relation === "defines";
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -15,13 +47,15 @@ export function createGraph(container, onSelect, kindNames) {
   const colors = Object.fromEntries(Object.keys(kindNames).map(kind =>
     [kind, style.getPropertyValue("--" + kind).trim()]
   ));
-  const highlight = style.getPropertyValue("--focus").trim();
-  const neutral = style.getPropertyValue("--subtle").trim();
-  const subdued = colors.method;
+  const highlight = style.getPropertyValue("--hud-yellow").trim();
+  const signalInk = style.getPropertyValue("--hud-ink").trim();
+  const cyan = style.getPropertyValue("--hud-cyan").trim();
+  const neutral = style.getPropertyValue("--hud-muted-link").trim();
+  const subdued = style.getPropertyValue("--hud-line").trim();
   const relationColors = {
-    supports: style.getPropertyValue("--ink-muted").trim(),
+    supports: cyan,
     assumes: colors.assumption,
-    contradicts: colors.claim,
+    contradicts: colors.limitation,
     defines: colors.definition,
     cites: neutral,
   };
@@ -45,6 +79,7 @@ export function createGraph(container, onSelect, kindNames) {
   let nodes = [], links = [];
   let selected = null, focus = null, layers = new Set([1, 2, 3]);
   let frame = 0, fitOnTick = false, fitOnSettle = false;
+  let autoFrame = true;
   const neighbors = new Map();
   const buttons = new Map();
   const pen = guides.getContext("2d");
@@ -78,7 +113,7 @@ export function createGraph(container, onSelect, kindNames) {
 
   function nodeColor(node) {
     if (selected && !inSelection(node)) return subdued;
-    if (selected === node.id) return highlight;
+    if (selected === node.id) return signalInk;
     return colors[node.kind] || colors.method;
   }
 
@@ -102,6 +137,55 @@ export function createGraph(container, onSelect, kindNames) {
     return graph.graph2ScreenCoords(node.x, node.y, node.z);
   }
 
+  function drawPlane(corners, level) {
+    const projected = corners.map(([x,y]) => graph.graph2ScreenCoords(x, y, levelZ(level)));
+    pen.beginPath();
+    projected.forEach((point, i) => {
+      if (i === 0) pen.moveTo(point.x, point.y);
+      else pen.lineTo(point.x, point.y);
+    });
+    pen.closePath();
+    pen.fillStyle = cyan;
+    pen.globalAlpha = .024;
+    pen.fill();
+    pen.strokeStyle = cyan;
+    pen.globalAlpha = .27;
+    pen.stroke();
+
+    const z = levelZ(level);
+    function gridLine(x1, y1, x2, y2) {
+      const a = graph.graph2ScreenCoords(x1, y1, z);
+      const b = graph.graph2ScreenCoords(x2, y2, z);
+      pen.moveTo(a.x, a.y);
+      pen.lineTo(b.x, b.y);
+    }
+    pen.beginPath();
+    for (let step = 1; step < 5; step++) {
+      const t = step / 5;
+      const x = corners[0][0] + t * (corners[1][0] - corners[0][0]);
+      const y = corners[0][1] + t * (corners[3][1] - corners[0][1]);
+      gridLine(x, corners[0][1], x, corners[2][1]);
+      gridLine(corners[0][0], y, corners[2][0], y);
+    }
+    pen.globalAlpha = .08;
+    pen.stroke();
+
+    // Shorter, brighter corner strokes keep the plane perimeter legible at oblique angles.
+    pen.beginPath();
+    projected.forEach((p, i) => {
+      for (const neighbor of [projected[(i+1)%4], projected[(i+3)%4]]) {
+        const dx = neighbor.x-p.x, dy = neighbor.y-p.y;
+        const t = Math.min(.15, 10 / (Math.hypot(dx, dy) || 1));
+        pen.moveTo(p.x, p.y);
+        pen.lineTo(p.x+t*dx, p.y+t*dy);
+      }
+    });
+    pen.globalAlpha = .72;
+    pen.stroke();
+    pen.globalAlpha = 1;
+    return projected;
+  }
+
   function paint() {
     frame = 0;
     if (!graph) return;
@@ -112,26 +196,9 @@ export function createGraph(container, onSelect, kindNames) {
     const tagBoxes = [];
     tags.forEach((tag, i) => { tag.hidden = !nodes.length || !layers.has(i + 1); });
     if (nodes.length) {
-      const bounds = shown.reduce((b, n) => [
-        Math.min(b[0], n.x), Math.max(b[1], n.x), Math.min(b[2], n.y), Math.max(b[3], n.y),
-      ], [-55, 55, -44, 44]);
-      const [left, right, near, far] = bounds;
+      const corners = planeCorners(shown);
       for (const level of layers) {
-        const corners = [[left-10, near-10], [right+10, near-10], [right+10, far+10], [left-10, far+10]];
-        const projected = corners.map(([x,y]) => graph.graph2ScreenCoords(x, y, levelZ(level)));
-        pen.beginPath();
-        projected.forEach((point, i) => {
-          if (i === 0) pen.moveTo(point.x, point.y);
-          else pen.lineTo(point.x, point.y);
-        });
-        pen.closePath();
-        pen.fillStyle = colors.claim;
-        pen.globalAlpha = .025;
-        pen.fill();
-        pen.strokeStyle = neutral;
-        pen.globalAlpha = .32;
-        pen.stroke();
-        pen.globalAlpha = 1;
+        const projected = drawPlane(corners, level);
         const edge = projected.reduce((left, p) => p.x < left.x ? p : left);
         const tag = tags[level - 1];
         const caption = layerNames[level - 1] + " " + shown.filter(n => n.level === level).length + "개";
@@ -148,18 +215,27 @@ export function createGraph(container, onSelect, kindNames) {
       }
     }
 
-    pen.setLineDash([4, 5]);
     for (const link of links) {
       if (!dashed(link) || !visibleLink(link)) continue;
       const a = project(link.source), b = project(link.target);
+      pen.setLineDash([4, 5]);
       pen.beginPath();
       pen.moveTo(a.x, a.y);
       pen.lineTo(b.x, b.y);
       pen.lineWidth = selected && touches(link, selected) ? 2 : 1;
       pen.strokeStyle = linkColor(link);
       pen.stroke();
+      pen.setLineDash([]);
+      const dx = b.x-a.x, dy = b.y-a.y, length = Math.hypot(dx, dy);
+      if (length < 18) continue;
+      const ux = dx/length, uy = dy/length;
+      const x = a.x + dx*.8, y = a.y + dy*.8;
+      pen.beginPath();
+      pen.moveTo(x-5*ux+2.5*uy, y-5*uy-2.5*ux);
+      pen.lineTo(x, y);
+      pen.lineTo(x-5*ux-2.5*uy, y-5*uy+2.5*ux);
+      pen.stroke();
     }
-    pen.setLineDash([]);
     pen.lineWidth = 1;
 
     const boxes = tagBoxes;
@@ -212,20 +288,21 @@ export function createGraph(container, onSelect, kindNames) {
     const back = camera.position.clone().setFromMatrixColumn(camera.matrixWorld, 2);
     const low = back.clone().set(Infinity, Infinity, Infinity);
     const high = back.clone().set(-Infinity, -Infinity, -Infinity);
-    const points = shown.map(node => {
-      const point = back.clone().set(node.x, node.y, node.z);
+    const corners = planeCorners(shown);
+    const points = [...layers].flatMap(level => corners.map(([x,y]) => {
+      const point = back.clone().set(x, y, levelZ(level));
       point.set(point.dot(right), point.dot(up), point.dot(back));
       low.min(point);
       high.max(point);
       return point;
-    });
+    }));
     const mid = low.add(high).multiplyScalar(.5);
     const vertical = Math.tan(camera.fov * Math.PI / 360) * .91;
     const horizontal = vertical * container.clientWidth / container.clientHeight;
     let distance = 65;
     for (const p of points) {
-      const dx = (Math.abs(p.x - mid.x) + 8) / horizontal;
-      const dy = (Math.abs(p.y - mid.y) + 8) / vertical;
+      const dx = Math.abs(p.x - mid.x) / horizontal;
+      const dy = Math.abs(p.y - mid.y) / vertical;
       distance = Math.max(distance, Math.max(dx, dy) + p.z - mid.z);
     }
     const target = right.multiplyScalar(mid.x).addScaledVector(up, mid.y).addScaledVector(back, mid.z);
@@ -238,12 +315,13 @@ export function createGraph(container, onSelect, kindNames) {
     graph = new globalThis.ForceGraph3D(stage, {controlType: "trackball"});
     graph.backgroundColor("rgba(0,0,0,0)").showNavInfo(false).enableNodeDrag(false)
       .nodeLabel(() => "").linkLabel(() => "")
-      .nodeResolution(20).nodeRelSize(4)
+      .nodeResolution(4).nodeRelSize(4)
+      .nodePositionUpdate(shapeCrystal)
       .nodeVal(nodeSize)
       .nodeColor(nodeColor).nodeOpacity(1)
       .linkColor(linkColor).linkOpacity(.9)
       .linkWidth(linkWidth)
-      .linkDirectionalArrowColor(linkColor).linkDirectionalArrowLength(3).linkDirectionalArrowRelPos(.8)
+      .linkDirectionalArrowColor(linkColor).linkDirectionalArrowLength(4).linkDirectionalArrowRelPos(.8)
       .warmupTicks(42).cooldownTicks(50)
       .onNodeClick(n => onSelect(n.id))
       .onEngineTick(() => {
@@ -257,15 +335,17 @@ export function createGraph(container, onSelect, kindNames) {
         if (fitOnSettle) { fitOnSettle = false; fit(); }
         repaint();
       });
+    graph.camera().fov = 38;
+    graph.camera().updateProjectionMatrix();
     graph.camera().up.set(0, 0, 1);
-    graph.cameraPosition({x: 85, y: -360, z: 145}, {x: 0, y: 0, z: 0});
+    graph.cameraPosition({x: 215, y: -355, z: 210}, {x: 0, y: 0, z: 0});
     graph.controls().update();
     graph.controls().addEventListener("change", repaint);
-    graph.controls().addEventListener("start", () => { fitOnTick = fitOnSettle = false; });
+    graph.controls().addEventListener("start", () => { autoFrame = fitOnTick = fitOnSettle = false; });
     for (const light of graph.lights()) {
-      if (light.isAmbientLight) light.intensity = 1.0;
+      if (light.isAmbientLight) light.intensity = 1.2;
       if (light.isDirectionalLight) {
-        light.intensity = 2.0;
+        light.intensity = 2.5;
         light.position.set(-240, -280, 390);
       }
     }
@@ -295,6 +375,7 @@ export function createGraph(container, onSelect, kindNames) {
     graph.width(w).height(h);
     if (offset) camera.setViewOffset(w, h, offset, 0, w, h);
     else if (camera.view?.enabled) camera.clearViewOffset();
+    if (autoFrame && !selected && !focus) fit();
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
     guides.width = Math.round(w * ratio);
     guides.height = Math.round(h * ratio);
@@ -317,6 +398,7 @@ export function createGraph(container, onSelect, kindNames) {
     setData(data) {
       if (!graph) return;
       graph.camera().clearViewOffset();
+      container.classList.remove("has-selection");
       selected = null;
       focus = null;
       neighbors.clear();
@@ -342,6 +424,7 @@ export function createGraph(container, onSelect, kindNames) {
         button.type = "button";
         button.className = "map-label";
         button.dataset.kind = n.kind;
+        button.style.setProperty("--badge-color", colors[n.kind] || cyan);
         button.textContent = n.shortLabel || kindNames[n.kind] || n.kind;
         button.hidden = true;
         button.setAttribute("aria-pressed", "false");
@@ -351,6 +434,7 @@ export function createGraph(container, onSelect, kindNames) {
         labels.append(button);
         buttons.set(n.id, button);
       }
+      autoFrame = true;
       fitOnSettle = fitOnTick = nodes.length > 0;
       graph.graphData({nodes, links});
       updateVisibility();
@@ -359,6 +443,7 @@ export function createGraph(container, onSelect, kindNames) {
       if (selected === id) return;
       buttons.get(selected)?.setAttribute("aria-pressed", "false");
       selected = id;
+      container.classList.toggle("has-selection", Boolean(id));
       buttons.get(id)?.setAttribute("aria-pressed", "true");
       for (const [nodeId, button] of buttons) {
         button.toggleAttribute("data-connected", Boolean(neighbors.get(id)?.has(nodeId)));
@@ -369,13 +454,16 @@ export function createGraph(container, onSelect, kindNames) {
     },
     zoom(factor) {
       if (!graph || !(factor > 0)) return;
-      fitOnTick = fitOnSettle = false;
+      autoFrame = fitOnTick = fitOnSettle = false;
       const target = graph.controls().target;
       const position = graph.camera().position.clone().sub(target).divideScalar(factor).add(target);
       graph.cameraPosition(position, target, reducedMotion() ? 0 : 160);
       repaint();
     },
-    fit() { fit(reducedMotion() ? 0 : 280); },
+    fit() {
+      autoFrame = true;
+      fit(reducedMotion() ? 0 : 280);
+    },
     setLayers(values) {
       if (layers.size === values.length && values.every(level => layers.has(level))) return;
       layers = new Set(values);
