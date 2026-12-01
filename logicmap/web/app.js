@@ -541,3 +541,39 @@ import('./graph.js').then(({ createGraph }) => {
 try { token = sessionStorage.getItem(sessionKey) ?? ''; } catch { /* Optional tab storage. */ }
 if (token) connect(token).catch(error => openAuth(displayError(error)));
 else openAuth();
+
+const sidebarMedia = matchMedia('(max-width: 700px)');
+const sidebarToggle = el('sidebar-toggle');
+const workspace = document.querySelector('.workspace');
+let desktopFolded = false;
+try { desktopFolded = localStorage.getItem('logicmap.sidebar.folded') === 'true'; } catch {}
+function setSidebarFolded(folded) {
+  workspace.classList.toggle('folded', folded);
+  sidebarToggle.setAttribute('aria-expanded', String(!folded));
+  sidebarToggle.title = folded ? '사이드바 펼치기' : '사이드바 접기';
+  sidebarToggle.setAttribute('aria-label', sidebarToggle.title);
+  el('drawer-shade').hidden = folded || !sidebarMedia.matches;
+}
+function closeMobileSidebar() {
+  if (sidebarMedia.matches && !workspace.classList.contains('folded')) {
+    setSidebarFolded(true);
+    sidebarToggle.focus({preventScroll:true});
+  }
+}
+sidebarToggle.addEventListener('click', () => {
+  const folded = !workspace.classList.contains('folded');
+  setSidebarFolded(folded);
+  if (!sidebarMedia.matches) {
+    desktopFolded = folded;
+    try { localStorage.setItem('logicmap.sidebar.folded', String(folded)); } catch {}
+  }
+});
+el('drawer-shade').addEventListener('click', closeMobileSidebar);
+el('library').addEventListener('click', event => {
+  if (event.target.closest('.document, .node-option')) closeMobileSidebar();
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !document.querySelector('dialog[open]')) closeMobileSidebar();
+});
+sidebarMedia.addEventListener('change', () => setSidebarFolded(sidebarMedia.matches || desktopFolded));
+setSidebarFolded(sidebarMedia.matches || desktopFolded);

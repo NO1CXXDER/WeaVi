@@ -1046,3 +1046,26 @@ dialog small {
     padding: 22px 18px;
   }
 }
+
+#sidebar-toggle { font-size: 20px; line-height: 1; }
+.library-group summary { cursor: pointer; font-weight: 650; font-size: 13px; padding: 10px 4px; }
+.library-group summary .count { margin-left: 4px; }
+@media (min-width: 701px) {
+  .workspace.folded { grid-template-columns: 56px minmax(0, 1fr); }
+  .folded .library { padding: 18px 6px; }
+  .folded .library-group, .folded .action-text, .folded .dropzone small { display: none; }
+  .folded .dropzone { border: 0; padding: 0; }
+  .folded .library button { width: 100%; position: relative; padding: 9px 0; }
+  .folded .library button:is(:hover,:focus-visible)::after {
+    content: attr(aria-label); position: absolute; z-index: 5; left: 100%; top: 0;
+    background: #203042; color: white; border-radius: 5px; padding: 5px 8px; white-space: nowrap;
+  }
+}
+@media (max-width: 700px) {
+  #drawer-shade { position: fixed; inset: 54px 0 0; background: #12203055; z-index: 8; }
+  .workspace .library { position: fixed; inset: 54px auto 0 0; width: min(310px, 86vw);
+    display: block; overflow-y: auto; z-index: 9; background: #f7f8fa; }
+  .workspace.folded .library { display: none; }
+  .library .document-list, .library .node-list { display: block; }
+  .library .document, .library .node-option { width: 100%; max-width: none; }
+}

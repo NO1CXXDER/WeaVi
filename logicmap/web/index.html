@@ -10,6 +10,7 @@
   </head>
   <body>
     <header class="menubar">
+      <button id="sidebar-toggle" class="quiet" type="button" aria-controls="library" aria-expanded="true" aria-label="사이드바 접기" title="사이드바 접기">◧</button>
       <div class="brand">
         <span class="app-icon" aria-hidden="true"><i></i><i></i><i></i></span
         >LogicMap
@@ -21,28 +22,25 @@
     </header>
 
     <main class="workspace">
-      <aside class="library" aria-label="문서 보관함">
-        <div class="section-heading">
-          <h2>문서 보관함</h2>
-          <span id="doc-count" class="count">0</span>
-        </div>
+      <div id="drawer-shade" hidden></div>
+      <aside id="library" class="library" aria-label="문서 보관함">
         <div id="dropzone" class="dropzone">
-          <button type="button" id="upload" class="primary upload">
-            <span class="plus" aria-hidden="true">+</span>문서 업로드
+          <button type="button" id="upload" aria-label="문서 업로드" title="문서 업로드" class="primary upload">
+            <span class="plus" aria-hidden="true">+</span><span class="action-text">문서 업로드</span>
           </button>
           <input type="file" id="file" accept=".pdf,.md,.txt" hidden />
           <small>PDF · MD · TXT 파일을 여기로 드래그</small>
         </div>
-        <button id="new-note" class="quiet new-note" type="button">노트 작성</button>
+        <button id="new-note" class="quiet new-note" type="button" aria-label="노트 작성" title="노트 작성"><span aria-hidden="true">✎</span> <span class="action-text">노트 작성</span></button>
         <p id="upload-feedback" role="status" class="feedback"></p>
-        <div id="documents" class="document-list" aria-label="내 문서"></div>
-        <div id="node-library" class="list-section">
-          <div class="section-heading">
-            <h2>노드 목록</h2>
-            <span id="nodes-count" class="count">0</span>
-          </div>
+        <details class="library-group" open>
+          <summary>문서 보관함 <span id="doc-count" class="count">0</span></summary>
+          <div id="documents" class="document-list" aria-label="내 문서"></div>
+        </details>
+        <details id="node-library" class="library-group list-section" open>
+          <summary>노드 목록 <span id="nodes-count" class="count">0</span></summary>
           <div id="node-list" class="node-list" aria-label="지도 노드"></div>
-        </div>
+        </details>
       </aside>
 
       <section class="document-workspace" aria-label="선택한 문서">
