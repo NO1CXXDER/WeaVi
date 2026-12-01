@@ -31,6 +31,7 @@ let graph = emptyGraph();
 let graphView;
 let graphVersion = '';
 let selectedId = null;
+let overviewOrigin = null;
 let viewRequest = new AbortController();
 let detailRequest = new AbortController();
 let authRequest;
@@ -150,6 +151,33 @@ function clearDetail() {
   el('page-section').hidden = true;
 }
 
+function renderOverview(visible) {
+  const claims = visible.filter(node => node.kind === 'claim');
+  const nodes = claims.length ? claims : visible;
+  el('inspector-heading').textContent = claims.length ? '주장 비교' : '노드 목록';
+  if (!nodes.length) {
+    el('claim-overview').textContent = graph.nodes.length ? '표시할 층을 선택하세요.' : '';
+    return;
+  }
+  const evidence = new Set(graph.nodes.filter(node => node.kind === 'evidence').map(node => node.id));
+  const support = new Map();
+  for (const edge of graph.edges) {
+    if (edge.relation !== 'supports' || !evidence.has(edge.from)) continue;
+    if (!support.has(edge.to)) support.set(edge.to, new Set());
+    support.get(edge.to).add(edge.from);
+  }
+  const items = nodes.map(node => {
+    const item = button('overview-node', () => selectNode(node.id));
+    item.dataset.nodeId = node.id;
+    const meta = ['p. ' + node.anchor.page];
+    if (node.kind === 'claim') meta.push('지지 근거 ' + (support.get(node.id)?.size ?? 0) + '개');
+    else meta.push(kinds[node.kind]);
+    item.append(span('overview-meta', meta.join(' · ')), span('overview-text', node.text));
+    return item;
+  });
+  el('claim-overview').replaceChildren(...items);
+}
+
 function applyFilters() {
   const levels = [...el('layers').querySelectorAll('input:checked')].map(input => Number(input.value));
   const focus = el('focus').checked && selectedId ? selectedId : null;
@@ -165,6 +193,16 @@ function applyFilters() {
   }
   const visible = graph.nodes.filter(node =>
     levels.includes(node.level) && (!focus || neighborhood.has(node.id)));
+  const inspecting = Boolean(selectedId);
+  el('claim-overview').hidden = inspecting;
+  el('overview-back').hidden = !inspecting;
+  el('node-detail').hidden = !inspecting;
+  if (inspecting) {
+    el('inspector-heading').textContent = '원문 검증';
+    el('overview-back').textContent = graph.nodes.some(node => node.kind === 'claim' && levels.includes(node.level)) ? '주장 목록으로' : '노드 목록으로';
+  } else {
+    renderOverview(visible);
+  }
   el('nodes-count').textContent = visible.length;
   const previous = document.activeElement;
   const items = visible.map(node => {
@@ -199,9 +237,11 @@ function centerSourceMark(source, mark) {
   source.scrollTop += mark.getBoundingClientRect().top - source.getBoundingClientRect().top - source.clientHeight / 3;
 }
 
-async function selectNode(id, revealSource = true) {
+async function selectNode(id) {
   const node = graph.nodes.find(item => item.id === id);
   if (!node) return;
+  const moveFocus = document.activeElement?.matches('.overview-node, .connection');
+  if (!selectedId || node.kind === 'claim') overviewOrigin = node.id;
   clearDetail();
   selectedId = id;
   const input = el('layers').querySelector('input[value="' + node.level + '"]');
@@ -210,20 +250,27 @@ async function selectNode(id, revealSource = true) {
   message('node-kind', kinds[node.kind] ?? node.kind);
   el('node-kind').dataset.kind = node.kind;
   message('node-summary', node.text);
+  const related = el('related-section');
+  const source = el('page-section');
+  if (node.kind === 'claim') source.before(related);
+  else source.after(related);
   applyFilters();
+  if (moveFocus) el('inspector-heading').focus({preventScroll: true});
   const signal = detailRequest.signal;
   try {
     const detail = await request('/nodes/' + encodeURIComponent(id), { signal });
     if (signal.aborted) return;
     el('source-meta').textContent = 'p. ' + detail.anchor.page + ' · ' + detail.documentTitle;
     highlight(detail.pageText, detail.anchor);
-    if (revealSource && matchMedia('(max-width: 1068px)').matches) {
+    if (matchMedia('(max-width: 1068px)').matches) {
       document.querySelector('.inspector').scrollIntoView({block: 'start'});
     }
-    const labels = new Set(detail.connections.map(c => connectionLabel(node.kind, c)));
+    const supportRank = c => Number(node.kind === 'claim' && c.kind === 'evidence' && c.direction === 'incoming' && c.relation === 'supports');
+    const connections = [...detail.connections].sort((a, b) => supportRank(b) - supportRank(a));
+    const labels = new Set(connections.map(c => connectionLabel(node.kind, c)));
     el('connections-heading').textContent = labels.size === 1 ? [...labels][0] : '연결된 노드';
     el('connections-count').textContent = detail.connections.length;
-    el('connections').replaceChildren(...detail.connections.map(connection => {
+    el('connections').replaceChildren(...connections.map(connection => {
       const item = button('connection', () => selectNode(connection.nodeId));
       item.dataset.kind = connection.kind;
       if (labels.size > 1) item.append(span('relation', connectionLabel(node.kind, connection)));
@@ -243,6 +290,7 @@ function resetView(id) {
   viewRequest = new AbortController();
   documentId = id;
   graphVersion = '';
+  overviewOrigin = null;
   job = null;
   graph = emptyGraph();
   clearDetail();
@@ -252,6 +300,7 @@ function resetView(id) {
   const selected = documents.find(doc => doc.documentId === id);
   const isNote = selected?.type === 'note';
   loadedNoteId = null;
+  resetSourceWidth();
   el('doc-title').textContent = selected?.title ?? '문서를 선택하세요';
   el('note-content').textContent = '';
   el('note-reader').hidden = !isNote;
@@ -310,8 +359,6 @@ async function syncDocument(doc) {
     el('graph-stats').textContent = '노드 ' + graph.nodes.length + ' · 관계 ' + graph.edges.length;
     message('graph-message', graph.nodes.length ? '' : '표시할 노드가 없습니다.');
     applyFilters();
-    const first = graph.nodes.find(node => node.kind === 'claim') ?? graph.nodes[0];
-    if (first) await selectNode(first.id, false);
   } catch (error) {
     if (current()) message('job-error', displayError(error));
   }
@@ -537,7 +584,31 @@ el('retry').addEventListener('click', async () => {
   }
 });
 
-el('layers').addEventListener('change', applyFilters);
+function resetSourceWidth() {
+  el('graph-reader').classList.remove('source-wide');
+  el('source-expand').setAttribute('aria-expanded', 'false');
+  el('source-expand').textContent = '원문 넓게 보기';
+}
+
+el('overview-back').addEventListener('click', () => {
+  clearDetail();
+  el('focus').checked = false;
+  resetSourceWidth();
+  applyFilters();
+  graphView?.fit();
+  const items = [...el('claim-overview').querySelectorAll('button')];
+  (items.find(item => item.dataset.nodeId === overviewOrigin) ?? items[0])?.focus({preventScroll: true});
+});
+
+el('layers').addEventListener('change', event => {
+  const selected = graph.nodes.find(node => node.id === selectedId);
+  if (selected && !event.target.checked && selected.level === Number(event.target.value)) {
+    clearDetail();
+    el('focus').checked = false;
+    resetSourceWidth();
+  }
+  applyFilters();
+});
 el('focus').addEventListener('change', applyFilters);
 el('zoom-in').addEventListener('click', () => graphView?.zoom(1.25));
 el('zoom-out').addEventListener('click', () => graphView?.zoom(0.8));

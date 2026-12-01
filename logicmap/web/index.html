@@ -131,35 +131,41 @@
             </p>
           </section>
 
-          <aside class="inspector" aria-label="선택한 노드의 원문 검증">
+          <aside class="inspector" aria-labelledby="inspector-heading">
             <header class="inspector-head">
               <span class="book-icon" aria-hidden="true"></span>
-              <h2>원문 검증</h2>
-              <button id="source-expand" type="button" class="quiet" aria-controls="source" aria-expanded="false" disabled>원문 넓게 보기</button>
+              <h2 id="inspector-heading" tabindex="-1">주장 비교</h2>
+              <button id="overview-back" type="button" class="quiet" hidden>주장 목록으로</button>
             </header>
-            <div class="selection">
-              <span id="node-kind" class="kind-pill"></span>
-              <span id="inspector-title" class="sr-only"
-                >노드를 선택하세요</span
-              >
-              <p id="node-summary">지도나 목록에서 노드를 선택하세요.</p>
-            </div>
-            <div id="page-section" class="page-section">
-              <h3>원문 페이지</h3>
-              <p id="source-meta" class="source-meta"></p>
-              <div
-                id="source"
-                class="source"
-                tabindex="0"
-                aria-label="강조 표시된 페이지 원문"
-              ></div>
-            </div>
-            <div class="related-section">
-              <div class="section-heading">
-                <h3 id="connections-heading">연결된 노드</h3>
-                <span id="connections-count" class="count">0</span>
+            <div id="claim-overview" aria-labelledby="inspector-heading"></div>
+            <div id="node-detail" hidden>
+              <div class="selection">
+                <span id="node-kind" class="kind-pill"></span>
+                <span id="inspector-title" class="sr-only"
+                  >노드를 선택하세요</span
+                >
+                <p id="node-summary">지도나 목록에서 노드를 선택하세요.</p>
               </div>
-              <div id="connections" class="connections"></div>
+              <div id="page-section" class="page-section">
+                <div class="source-header">
+                  <h3>원문 페이지</h3>
+                  <button id="source-expand" type="button" class="quiet" aria-controls="source" aria-expanded="false" disabled>원문 넓게 보기</button>
+                </div>
+                <p id="source-meta" class="source-meta"></p>
+                <div
+                  id="source"
+                  class="source"
+                  tabindex="0"
+                  aria-label="강조 표시된 페이지 원문"
+                ></div>
+              </div>
+              <div id="related-section" class="related-section">
+                <div class="section-heading">
+                  <h3 id="connections-heading">연결된 노드</h3>
+                  <span id="connections-count" class="count">0</span>
+                </div>
+                <div id="connections" class="connections"></div>
+              </div>
             </div>
           </aside>
         </div>

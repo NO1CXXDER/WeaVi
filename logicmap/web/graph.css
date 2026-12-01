@@ -19,13 +19,13 @@
   top: 0;
   left: 0;
   margin: 0;
-  padding: 2px 5px;
+  padding: 4px 7px;
   border: 1px solid transparent;
   border-radius: 5px;
   color: #ffffff;
   background: #252527;
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.4;
   font-weight: 400;
   overflow: hidden;
@@ -35,11 +35,15 @@
   cursor: pointer;
   text-align: left;
 }
+.logicmap-graph .map-label[data-kind="claim"] {
+  font-size: 14px;
+  font-weight: 600;
+}
 .logicmap-graph .map-label:hover,
 .logicmap-graph .map-label[aria-pressed="true"] {
   border-color: #2997ff;
   background: #1d1d1f;
-  color: #2997ff;
+  color: #ffffff;
 }
 .logicmap-graph .map-fallback {
   position: absolute;
@@ -53,7 +57,7 @@
   font-size: 17px;
   line-height: 1.47;
 }
-.logicmap-graph .map-label[aria-pressed="true"]:not([hidden]) {
+.logicmap-graph .map-label:not([hidden]) {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;

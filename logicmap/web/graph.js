@@ -58,6 +58,40 @@ export function createGraph(container, onSelect, kindNames) {
       (!focus || node.id === focus || neighbors.get(focus)?.has(node.id));
   }
 
+  function inSelection(node) {
+    return node.id === selected || neighbors.get(selected)?.has(node.id);
+  }
+
+  function touches(link, id) {
+    return link.source.id === id || link.target.id === id;
+  }
+
+  function visibleLink(link) {
+    return visible(link.source) && visible(link.target) && (!focus || touches(link, focus));
+  }
+
+  function nodeColor(node) {
+    if (selected && !inSelection(node)) return "#7a7a7a";
+    if (selected === node.id) return "#2997ff";
+    return colors[node.kind] || colors.method;
+  }
+
+  function nodeSize(node) {
+    if (selected && !inSelection(node)) return 1;
+    const primary = selected ? selected === node.id : node.kind === "claim";
+    return (primary ? 6 : 2) + Math.min(node.degree, 8);
+  }
+
+  function linkColor(link) {
+    if (selected) return touches(link, selected) ? "#2997ff" : "#7a7a7a";
+    return relations[link.relation] || relations.cites;
+  }
+
+  function linkWidth(link) {
+    if (selected) return touches(link, selected) ? 1.5 : .35;
+    return link.relation === "cites" ? .45 : .85;
+  }
+
   function project(node) {
     return graph.graph2ScreenCoords(node.x, node.y, node.z);
   }
@@ -107,37 +141,45 @@ export function createGraph(container, onSelect, kindNames) {
 
     pen.setLineDash([4, 5]);
     for (const link of links) {
-      if (!dashed(link) || !visible(link.source) || !visible(link.target)) continue;
+      if (!dashed(link) || !visibleLink(link)) continue;
       const a = project(link.source), b = project(link.target);
       pen.beginPath();
       pen.moveTo(a.x, a.y);
       pen.lineTo(b.x, b.y);
-      pen.strokeStyle = relations[link.relation];
+      pen.lineWidth = selected && touches(link, selected) ? 2 : 1;
+      pen.strokeStyle = linkColor(link);
       pen.stroke();
     }
     pen.setLineDash([]);
+    pen.lineWidth = 1;
 
     const boxes = tagBoxes;
-    // Show the selected label first, then the most connected nodes when labels overlap.
-    const ranked = [...shown].sort((a, b) =>
-      Number(b.id === selected) - Number(a.id === selected) || b.degree - a.degree);
+    const claimsVisible = shown.some(node => node.kind === "claim");
+    const ranked = shown.filter(node => selected ? inSelection(node) : !claimsVisible || node.kind === "claim")
+      .sort((a, b) => Number(b.id === selected) - Number(a.id === selected) ||
+        Number(b.kind === "claim") - Number(a.kind === "claim") || b.degree - a.degree);
     for (const button of buttons.values()) button.hidden = true;
     for (const node of ranked) {
       const p = project(node);
       if (p.x < 0 || p.x > width || p.y < 0 || p.y > height) continue;
       const active = node.id === selected;
-      const maxWidth = Math.min(active ? 240 : (width < 500 ? 115 : 160), width - 14);
+      const maxWidth = Math.min(300, Math.max(160, width * .43), width - 16);
       const w = Math.min(maxWidth, node.labelWidth);
-      const h = active ? 40 : 22;
-      const side = p.x + w + 12 > width ? p.x - w - 9 : p.x + 9;
-      const x = Math.max(3, Math.min(width - w - 3, side));
-      const y = Math.max(2, Math.min(height - h, p.y - h / 2));
-      if (!active && boxes.some(b => x < b.x+b.w+3 && x+w+3 > b.x && y < b.y+b.h && y+h > b.y)) continue;
+      const h = node.labelWidth > maxWidth ? 50 : 29;
+      const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+      const positions = [
+        [p.x + 12, p.y - h/2], [p.x - w - 12, p.y - h/2],
+        [p.x - w/2, p.y - h - 10], [p.x - w/2, p.y + 10],
+      ].map(([x, y]) => ({x: clamp(x, 4, width-w-4), y: clamp(y, 4, height-h-4), w, h}));
+      const position = positions.find(pos => !boxes.some(b =>
+        pos.x < b.x+b.w+3 && pos.x+w+3 > b.x && pos.y < b.y+b.h+2 && pos.y+h+2 > b.y));
+      if (!position && !active) continue;
+      const box = position || positions[0];
       const button = buttons.get(node.id);
       button.hidden = false;
-      button.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
-      button.style.maxWidth = `${maxWidth}px`;
-      boxes.push({x, y, w, h});
+      button.style.transform = `translate(${Math.round(box.x)}px, ${Math.round(box.y)}px)`;
+      button.style.width = `${w}px`;
+      boxes.push(box);
     }
   }
 
@@ -183,10 +225,10 @@ export function createGraph(container, onSelect, kindNames) {
     graph.backgroundColor("rgba(0,0,0,0)").showNavInfo(false).enableNodeDrag(false)
       .nodeLabel(() => "").linkLabel(() => "")
       .nodeResolution(20).nodeRelSize(4)
-      .nodeVal(n => 1.5 + Math.min(n.degree, 10))
-      .nodeColor(n => colors[n.kind] || colors.method).nodeOpacity(.91)
-      .linkColor(l => relations[l.relation] || relations.cites).linkOpacity(.72)
-      .linkWidth(l => l.relation === "cites" ? .45 : .85)
+      .nodeVal(nodeSize)
+      .nodeColor(nodeColor).nodeOpacity(.91)
+      .linkColor(linkColor).linkOpacity(.72)
+      .linkWidth(linkWidth)
       .linkDirectionalArrowLength(3).linkDirectionalArrowRelPos(.8)
       .warmupTicks(42).cooldownTicks(50)
       .onNodeClick(n => onSelect(n.id))
@@ -238,7 +280,7 @@ export function createGraph(container, onSelect, kindNames) {
   function updateVisibility() {
     if (!graph) return;
     graph.nodeVisibility(n => visible(n))
-      .linkVisibility(l => !dashed(l) && visible(l.source) && visible(l.target));
+      .linkVisibility(l => !dashed(l) && visibleLink(l));
     repaint();
   }
 
@@ -266,17 +308,18 @@ export function createGraph(container, onSelect, kindNames) {
         target.degree++;
         return {...e, source, target};
       });
-      pen.font = '400 12px ' + style.fontFamily;
       for (const n of nodes) {
         const button = document.createElement("button");
         button.type = "button";
         button.className = "map-label";
+        button.dataset.kind = n.kind;
         button.textContent = kindNames[n.kind] ? kindNames[n.kind] + " · " + n.text : n.text;
         button.title = button.textContent;
         button.tabIndex = -1; // The external node list provides full keyboard navigation.
         button.setAttribute("aria-pressed", "false");
         button.addEventListener("click", () => onSelect(n.id));
-        n.labelWidth = Math.ceil(pen.measureText(button.textContent.slice(0, 130)).width) + 12;
+        pen.font = (n.kind === "claim" ? "600 14px " : "400 13px ") + style.fontFamily;
+        n.labelWidth = Math.ceil(pen.measureText(button.textContent.slice(0, 130)).width) + 16;
         labels.append(button);
         buttons.set(n.id, button);
       }
@@ -285,9 +328,11 @@ export function createGraph(container, onSelect, kindNames) {
       updateVisibility();
     },
     select(id) {
+      if (selected === id) return;
       buttons.get(selected)?.setAttribute("aria-pressed", "false");
       selected = id;
       buttons.get(id)?.setAttribute("aria-pressed", "true");
+      graph?.nodeColor(nodeColor).nodeVal(nodeSize).linkColor(linkColor).linkWidth(linkWidth);
       repaint();
     },
     zoom(factor) {
@@ -299,7 +344,15 @@ export function createGraph(container, onSelect, kindNames) {
       repaint();
     },
     fit() { fit(reducedMotion() ? 0 : 280); },
-    setLayers(values) { layers = new Set(values); updateVisibility(); },
-    setFocus(id) { focus = id; updateVisibility(); },
+    setLayers(values) {
+      if (layers.size === values.length && values.every(level => layers.has(level))) return;
+      layers = new Set(values);
+      updateVisibility();
+    },
+    setFocus(id) {
+      if (focus === id) return;
+      focus = id;
+      updateVisibility();
+    },
   };
 }
