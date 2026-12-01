@@ -30,8 +30,8 @@
           <small>PDF · MD · TXT 파일을 여기로 드래그</small>
         </div>
         <div class="menu-tools">
-          <button id="draft-new" class="quiet">논문 작성 시작</button>
-          <button id="inspector-toggle" class="quiet" aria-controls="inspector-panel" aria-expanded="false">주장 비교</button>
+          <button hidden id="draft-new" class="quiet">논문 작성 시작</button>
+          <button id="inspector-toggle" class="quiet" aria-controls="inspector-panel" aria-expanded="false">주장과 근거 목록</button>
           <button id="chat-toggle" class="quiet" aria-controls="chat-panel" aria-expanded="false" hidden>논문 전체 대화</button>
           <button id="export-md" class="quiet" hidden>MD 내보내기</button>
           <button id="account" class="quiet">접근 설정</button>
@@ -148,7 +148,7 @@
                   <span class="live-dot" aria-hidden="true"></span
                   ><b>3D 논리 지도</b><small id="graph-stats"></small>
                 </div>
-                <div id="start-actions" hidden><button class="quiet" id="first-draft">논문 작성하기</button><button class="primary" id="first-upload">논문 분석하기</button></div>
+                <div id="start-actions" hidden><button class="quiet" hidden id="first-draft">논문 작성하기</button><button class="primary" id="first-upload">논문 분석하기</button></div>
                 <p id="graph-message" class="graph-message" role="status"></p>
                 <div id="node-tools" hidden role="group" aria-label="노드 도구">
                   <button id="node-pen" type="button" aria-label="노드 노트" title="노드로 끌어 노트 열기" aria-pressed="false">
@@ -170,7 +170,7 @@
                 <span class="book-icon" aria-hidden="true"></span>
                 <h2 id="inspector-heading" tabindex="-1">주장 비교</h2>
                 <button id="overview-back" type="button" class="quiet" hidden>주장 목록으로</button>
-                <button id="inspector-close" class="quiet" type="button" aria-label="패널 닫기" title="패널 닫기">×</button>
+                <button hidden id="inspector-close" class="quiet" type="button" aria-label="패널 닫기" title="패널 닫기">×</button>
               </header>
               <div id="claim-overview" aria-labelledby="inspector-heading"></div>
               <div id="node-detail" hidden>
@@ -208,7 +208,7 @@
               <header class="inspector-head">
                 <h2 id="chat-heading" tabindex="-1">대화</h2>
                 <button id="new-paper-session" type="button" class="quiet">새 대화</button>
-                <button id="chat-close" class="quiet" type="button" aria-label="대화 패널 닫기" title="대화 패널 닫기">×</button>
+                <button hidden id="chat-close" class="quiet" type="button" aria-label="대화 패널 닫기" title="대화 패널 닫기">×</button>
               </header>
               <div id="chat-scroll" tabindex="0" role="region" aria-label="논문 대화 내역">
                 <details id="paper-sessions" class="library-group" hidden>

@@ -59,9 +59,7 @@ let graphView;
 let graphVersion = '';
 let savingDraft = false;
 let selectedId = null;
-let activePanel = null;
-const panelScroll = {inspector: 0, chat: 0};
-let pendingSourceScroll = false;
+
 let overviewOrigin = null;
 let viewRequest = new AbortController();
 let detailRequest = new AbortController();
@@ -157,7 +155,6 @@ function clearDetail() {
   detailRequest.abort();
   detailRequest = new AbortController();
   selectedId = null;
-  pendingSourceScroll = false;
   el('inspector-title').textContent = '노드를 선택하세요';
   message('node-kind', '');
   message('node-summary', '지도나 목록에서 노드를 선택하세요.');
@@ -171,9 +168,8 @@ function clearDetail() {
 }
 
 function renderOverview(visible) {
-  const claims = visible.filter(node => node.kind === 'claim');
-  const nodes = claims.length ? claims : visible;
-  el('inspector-heading').textContent = claims.length ? '주장 비교' : '노드 목록';
+  const nodes = visible;
+  el('inspector-heading').textContent = '주장과 근거';
   if (!nodes.length) {
     el('claim-overview').textContent = graph.nodes.length ? '표시할 층을 선택하세요.' : '';
     return;
@@ -221,7 +217,7 @@ function applyFilters() {
     const authored = graph.nodes.find(node => node.id === selectedId)?.status === 'user_created';
     el('inspector-heading').textContent = authored ? '작성한 노드' : '원문 검증';
     el('source-heading').textContent = authored ? '작성 내용 · 출처 메모' : '원문 페이지';
-    el('overview-back').textContent = graph.nodes.some(node => node.kind === 'claim' && levels.includes(node.level)) ? '주장 목록으로' : '노드 목록으로';
+    el('overview-back').textContent = '목록으로';
   } else {
     renderOverview(visible);
   }
@@ -252,8 +248,7 @@ function highlight(text, anchor) {
   source.replaceChildren(points.slice(0, anchor.charStart).join(''), mark, points.slice(anchor.charEnd).join(''));
   el('page-section').hidden = false;
   el('source-expand').disabled = false;
-  pendingSourceScroll = activePanel !== 'inspector';
-  if (!pendingSourceScroll) centerSourceMark(source, mark);
+  centerSourceMark(source, mark);
 }
 
 function centerSourceMark(source, mark) {
@@ -267,7 +262,7 @@ async function selectNode(id) {
   const moveFocus = document.activeElement?.matches('.map-label, .overview-node, .connection');
   if (!selectedId || node.kind === 'claim') overviewOrigin = node.id;
   clearDetail();
-  setPanel('inspector');
+  void openNodeChat(node);
   el('inspector-panel').scrollTop = 0;
   selectedId = id;
   const input = el('layers').querySelector('input[value="' + node.level + '"]');
@@ -338,13 +333,15 @@ function resetView(id, session = null) {
   el('draft-edit').hidden = selected?.draftRevision == null;
   const isNote = selected?.type === 'note';
   loadedNoteId = null;
-  setPanel(null);
-  panelScroll.inspector = panelScroll.chat = 0;
+  const analyzing = Boolean(selected && !isNote);
+  el('graph-reader').classList.toggle('analyzing', analyzing);
+  el('inspector-panel').hidden = el('chat-panel').hidden = !analyzing;
   setSession(session);
   composer.openDocument(selected, session);
   const hasPaper = Boolean(selected && !isNote);
   el('inspector-toggle').hidden = !hasPaper;
   el('chat-toggle').hidden = !hasPaper;
+  for (const name of ['chat', 'inspector']) el(name + '-toggle').setAttribute('aria-expanded', String(hasPaper));
   resetSourceWidth();
   el('doc-title').textContent = selected?.title ?? '문서를 선택하세요';
   el('note-content').textContent = '';
@@ -417,9 +414,10 @@ function openDocument(doc, session = null) {
     const changed = activeSession?.sessionId !== session?.sessionId;
     if (changed) clearInjection();
     setSession(session);
-    composer.openDocument(doc, nodeSession ?? session);
+    if (!el('chat-panel').hasAttribute('data-loading')) composer.openDocument(doc, nodeSession ?? session);
     if (changed) {
-      panelScroll.chat = 0;
+      clearDetail();
+      applyFilters();
       el('chat-scroll').scrollTop = 0;
     }
     renderDocuments();
@@ -429,10 +427,11 @@ function openDocument(doc, session = null) {
 
 function openSession(session) {
   clearInjection();
+  clearDetail();
+  applyFilters();
   const paper = documents.find(d => d.documentId === session.documentId);
   if (!paper) return;
   const opened = openDocument(paper, session);
-  setPanel('chat');
   return opened;
 }
 
@@ -449,7 +448,11 @@ async function syncLibraryView() {
 }
 
 function fetchLibrary(options, credential) {
-  return Promise.all(['/documents', '/projects', '/sessions'].map(path => request(path, options, credential)));
+  return Promise.all(['/documents', '/projects', '/sessions'].map(path => request(path, options, credential))).then(([docs, folders, chats]) => {
+    const papers = docs.filter(doc => doc.type !== 'note' && doc.draftRevision == null);
+    const ids = new Set(papers.map(doc => doc.documentId));
+    return [papers, folders, chats.filter(chat => ids.has(chat.documentId))];
+  });
 }
 
 async function refresh() {
@@ -570,7 +573,7 @@ async function upload(file) {
 
 const composer = createComposer({
   request, upload: uploadFile, requireLogin, displayError,
-  openChat: () => setPanel('chat'),
+
   onQuestionSaved: () => { clearTimeout(timer); timer = setTimeout(poll, 0); },
 });
 
@@ -712,50 +715,16 @@ function resetSourceWidth() {
   el('source-expand').textContent = '원문 넓게 보기';
 }
 
-function panelScroller(name) {
-  return el(name === 'chat' ? 'chat-scroll' : 'inspector-panel');
+function paperChat() {
+  clearInjection();
+  composer.openDocument(documents.find(d => d.documentId === documentId), activeSession);
 }
 
-function setPanel(name) {
-  if (name === activePanel) return;
-  if (activePanel) {
-    const previous = el(activePanel + '-panel');
-    panelScroll[activePanel] = panelScroller(activePanel).scrollTop;
-    previous.hidden = true;
-    el(activePanel + '-toggle').setAttribute('aria-expanded', 'false');
-  }
-  activePanel = name;
-  if (!name) return;
-  const panel = el(name + '-panel');
-  panel.hidden = false;
-  el(name + '-toggle').setAttribute('aria-expanded', 'true');
-  panelScroller(name).scrollTop = panelScroll[name];
-  if (name === 'inspector' && pendingSourceScroll) {
-    centerSourceMark(el('source'), el('source').querySelector('mark'));
-    pendingSourceScroll = false;
-  }
-}
-
-function closePanel() {
-  if (!activePanel) return;
-  const toggle = el(activePanel + '-toggle');
-  setPanel(null);
-  toggle.focus({preventScroll: true});
-}
-
-for (const name of ['inspector', 'chat']) {
-  el(name + '-close').addEventListener('click', closePanel);
-  el(name + '-toggle').addEventListener('click', () => {
-    if (name === 'chat' && nodeSession) {
-      clearInjection();
-      composer.openDocument(documents.find(d => d.documentId === documentId), activeSession);
-    } else if (activePanel === name) return closePanel();
-    setPanel(name);
-    el(name + '-heading').focus({preventScroll: true});
-  });
-}
+el('chat-toggle').addEventListener('click', paperChat);
+el('inspector-toggle').addEventListener('click', () => el('overview-back').click());
 
 el('overview-back').addEventListener('click', () => {
+  paperChat();
   clearDetail();
   el('focus').checked = false;
   resetSourceWidth();
@@ -768,6 +737,7 @@ el('overview-back').addEventListener('click', () => {
 el('layers').addEventListener('change', event => {
   const selected = graph.nodes.find(node => node.id === selectedId);
   if (selected && !event.target.checked && selected.level === Number(event.target.value)) {
+    paperChat();
     clearDetail();
     el('focus').checked = false;
     resetSourceWidth();
@@ -783,10 +753,10 @@ resetView(null);
 import('./graph.js').then(({ createGraph }) => {
   graphView = createGraph(el('graph'), selectNode, kinds, () => {
     cancelPicking();
+    paperChat();
     clearDetail();
     el('focus').checked = false;
     applyFilters();
-    setPanel(null);
   });
   graphView.setData(graph);
   applyFilters();
@@ -826,7 +796,7 @@ el('library').addEventListener('click', event => {
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
   if (!workspace.classList.contains('folded')) closeLibrary();
-  else closePanel();
+
 });
 sidebarMedia.addEventListener('change', () => setSidebarFolded(true));
 setSidebarFolded(true);
@@ -920,15 +890,19 @@ function clearInjection() {
   hideRing();
   if (el('note-dialog').open) el('note-dialog').close();
   ++injectionRequest;
+  el('chat-panel').removeAttribute('data-loading');
+  el('composer').inert = false;
   nodeSession = null;
   cancelPicking();
 }
-async function injectNode(id) {
-  const node = graph.nodes.find(n => n.id === id);
-  if (!node) return;
+async function openNodeChat(node) {
+  const id = node.id;
   const requestId = ++injectionRequest;
   cancelPicking();
   const doc = documents.find(d => d.documentId === documentId);
+  el('chat-panel').setAttribute('data-loading', '');
+  el('composer').inert = true;
+  el('chat-heading').textContent = node.shortLabel + ' 대화 여는 중…';
   try {
     const session = await request('/nodes/' + encodeURIComponent(id) + '/session', {
       method: 'POST', headers: {'Content-Type':'application/json'},
@@ -936,14 +910,14 @@ async function injectNode(id) {
     });
     if (requestId !== injectionRequest) return;
     nodeSession = {...session, nodeLabel: node.shortLabel};
-    await selectNode(id);
-    if (requestId !== injectionRequest || selectedId !== id) return;
     composer.openDocument(doc, nodeSession);
-    setPanel('chat');
-    setSidebarFolded(true);
-    el('prompt').focus({preventScroll:true});
+    el('chat-panel').removeAttribute('data-loading');
+    el('composer').inert = false;
   } catch (error) {
-    if (requestId === injectionRequest) message('job-error', displayError(error));
+    if (requestId === injectionRequest) {
+      el('chat-heading').textContent = node.shortLabel + ' 대화 연결 실패';
+      message('job-error', displayError(error) + ' · 노드를 다시 선택하세요.');
+    }
   }
 }
 function hideRing() {
@@ -965,10 +939,9 @@ function applyNodeTool(tool, id) {
   cancelPicking();
   pulse(id, 'applied');
   if (tool === 'node-pen') {
-    ++injectionRequest;
     return openNodeNote(id);
   }
-  return injectNode(id);
+  return selectNode(id);
 }
 function endDrag() {
   clearTimeout(injectionHover);

@@ -580,3 +580,23 @@ dialog input, dialog textarea {
   .reading-layout:has(> .inspector:not([hidden])) #node-tools { right: calc(min(390px, 40%) + 24px); }
   .reading-layout.source-wide:has(> .inspector:not([hidden])) #node-tools { right: calc(min(640px, 50%) + 24px); }
 }
+
+#chat-panel[data-loading] > :not(header) { visibility: hidden; }
+@media (min-width: 834px) {
+  #graph-reader.analyzing {
+    display: grid;
+    padding: 62px 16px 16px;
+    gap: 12px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(140px, 36%) minmax(0, 1fr);
+    grid-template-areas: "chat map" "chat source";
+  }
+  #graph-reader.analyzing.source-wide { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  #graph-reader.analyzing .inspector { position: static; width: auto; height: auto; min-width: 0; }
+  .analyzing #chat-panel { grid-area: chat; }
+  .analyzing #inspector-panel { grid-area: source; }
+  .analyzing #map-panel { grid-area: map; border: 1px solid var(--line); border-radius: 18px; }
+  .analyzing .canvas-caption { top: 10px; }
+  #graph-reader.analyzing #node-tools { right: 12px; bottom: 10px; gap: 6px; }
+  .analyzing #node-tools button { width: 44px; height: 44px; }
+}

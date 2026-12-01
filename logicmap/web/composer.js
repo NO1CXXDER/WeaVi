@@ -19,7 +19,7 @@ function answerText(question) {
   }
 }
 
-export function createComposer({request, upload, requireLogin, displayError, openChat, onQuestionSaved}) {
+export function createComposer({request, upload, requireLogin, displayError, onQuestionSaved}) {
   let documentId;
   let sessionId = null;
   let authored = false;
@@ -32,6 +32,9 @@ export function createComposer({request, upload, requireLogin, displayError, ope
   let history = [];
   let historyKey = '';
   let historyError = false;
+  const readingStates = new Map();
+  let readingKey = null;
+  let restoreScroll = null;
 
   const form = el('composer');
   const dock = form.closest('.composer-dock');
@@ -100,6 +103,10 @@ export function createComposer({request, upload, requireLogin, displayError, ope
       if (historyError) status('');
       historyError = false;
       renderHistory(records);
+      if (restoreScroll !== null) {
+        el('chat-scroll').scrollTop = restoreScroll;
+        restoreScroll = null;
+      }
       if (records.some(item => item.state === 'queued' || item.state === 'running')) {
         pollTimer = setTimeout(loadHistory, 1500);
       }
@@ -122,6 +129,11 @@ export function createComposer({request, upload, requireLogin, displayError, ope
     el('chat-heading').title = activeSession?.title ?? '';
     el('chat-empty').textContent = activeSession ? '이 대화의 첫 질문을 입력하세요.' : '아직 이 논문에 대한 질문이 없어요.';
     if (documentId === nextDocument && sessionId === nextSession) return;
+    if (readingKey) readingStates.set(readingKey, {text: prompt.value, top: restoreScroll ?? el('chat-scroll').scrollTop});
+    if (!nextDocument) readingStates.clear();
+    readingKey = nextDocument ? JSON.stringify([nextDocument, nextSession]) : null;
+    const saved = readingStates.get(readingKey);
+    restoreScroll = saved?.top ?? 0;
     view.abort();
     view = new AbortController();
     clearTimeout(pollTimer);
@@ -130,7 +142,7 @@ export function createComposer({request, upload, requireLogin, displayError, ope
     sending = false;
     const slot = el(documentId ? 'chat-composer-slot' : 'landing-composer-slot');
     if (dock.parentElement !== slot) slot.append(dock);
-    prompt.value = '';
+    prompt.value = saved?.text ?? '';
     selectedFile = null;
     status('');
     historyError = false;
@@ -191,7 +203,6 @@ export function createComposer({request, upload, requireLogin, displayError, ope
           status('업로드 완료');
         }
       } else {
-        openChat();
         status('질문을 보내고 있어요…');
         const record = await request(questionsPath(), {
           method: 'POST', signal, headers: {'Content-Type': 'application/json'},
