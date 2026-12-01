@@ -3,25 +3,28 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="theme-color" content="#101010" />
     <title>LogicMap · 논문 작업공간</title>
     <link rel="stylesheet" href="/assets/workspace.css" />
     <script type="module" src="/assets/app.js"></script>
   </head>
   <body>
-    <header class="menubar">
-      <button id="sidebar-toggle" class="quiet" type="button" aria-controls="library" aria-expanded="true" aria-label="사이드바 접기" title="사이드바 접기">◧</button>
-      <div class="brand">
-        <span class="app-icon" aria-hidden="true"><i></i><i></i><i></i></span
-        >LogicMap
-      </div>
-      <span class="workspace-name">논문 작업공간</span>
-      <button id="account" class="quiet account" type="button">
-        <span class="key-icon" aria-hidden="true"></span>접근 설정
+    <nav class="rail" aria-label="작업공간 도구">
+      <span class="brand-mark" aria-label="LogicMap" role="img">
+        <span class="app-icon" aria-hidden="true"><i></i><i></i><i></i></span>
+      </span>
+      <button id="sidebar-toggle" class="rail-button" type="button" aria-controls="library" aria-expanded="false" aria-label="사이드바 펼치기" title="사이드바 펼치기">
+        <span class="panel-icon" aria-hidden="true"></span>
       </button>
-    </header>
+      <button id="new-note" class="rail-button" type="button" aria-label="노트 작성" title="노트 작성">
+        <span class="compose-icon" aria-hidden="true"></span>
+      </button>
+      <button id="account" class="rail-button" type="button" aria-label="접근 설정" title="접근 설정">
+        <span class="key-icon" aria-hidden="true"></span>
+      </button>
+    </nav>
 
-    <main class="workspace">
+    <main class="workspace folded">
       <div id="drawer-shade" hidden></div>
       <aside id="library" class="library" aria-label="문서 보관함">
         <div id="dropzone" class="dropzone">
@@ -31,7 +34,6 @@
           <input type="file" id="file" accept=".pdf,.md,.txt" hidden />
           <small>PDF · MD · TXT 파일을 여기로 드래그</small>
         </div>
-        <button id="new-note" class="quiet new-note" type="button" aria-label="노트 작성" title="노트 작성"><span aria-hidden="true">✎</span> <span class="action-text">노트 작성</span></button>
         <p id="upload-feedback" role="status" class="feedback"></p>
         <details class="library-group" open>
           <summary>문서 보관함 <span id="doc-count" class="count">0</span></summary>
@@ -45,11 +47,13 @@
 
       <section class="document-workspace" aria-label="선택한 문서">
         <header class="document-header">
-          <div class="eyebrow">선택한 문서</div>
           <div class="document-heading">
+            <span class="wordmark">LogicMap</span>
+            <span class="header-divider" aria-hidden="true">/</span>
             <h1 id="doc-title">문서를 선택하세요</h1>
             <span id="status" class="status"></span>
             <button type="button" class="quiet" id="export-md" hidden>MD 내보내기</button>
+            <button type="button" class="quiet" id="inspector-toggle" aria-controls="inspector-panel" aria-expanded="false">주장 비교</button>
           </div>
           <p id="export-error" role="status" class="feedback" hidden></p>
           <div class="job-feedback">
@@ -60,114 +64,137 @@
           </div>
         </header>
 
-        <article id="note-reader" aria-labelledby="doc-title" hidden>
-          <pre id="note-content"></pre>
-        </article>
-        <div id="graph-reader" class="reading-layout">
-          <section class="map-panel" aria-label="3D 논리 지도">
-            <div class="canvas-area">
-              <div id="graph" aria-label="문서의 3차원 논리 지도"></div>
-              <div class="canvas-caption">
-                <span class="live-dot" aria-hidden="true"></span
-                ><b>3D 논리 지도</b><small id="graph-stats"></small>
+        <div class="workspace-scroll">
+          <article id="note-reader" aria-labelledby="doc-title" hidden>
+            <pre id="note-content"></pre>
+          </article>
+          <div id="graph-reader" class="reading-layout">
+            <section id="map-panel" class="map-panel" aria-label="3D 논리 지도">
+              <div class="canvas-area">
+                <div id="graph" aria-label="문서의 3차원 논리 지도"></div>
+                <div class="canvas-caption">
+                  <span class="live-dot" aria-hidden="true"></span
+                  ><b>3D 논리 지도</b><small id="graph-stats"></small>
+                </div>
+                <p id="graph-message" class="graph-message" role="status"></p>
+                <div class="map-actions" aria-label="지도 배율">
+                  <button
+                    type="button"
+                    id="zoom-out"
+                    aria-label="축소"
+                    title="축소"
+                  >
+                    −
+                  </button>
+                  <button
+                    type="button"
+                    id="zoom-in"
+                    aria-label="확대"
+                    title="확대"
+                  >
+                    +
+                  </button>
+                  <button
+                    type="button"
+                    id="fit"
+                    title="전체 지도 보기"
+                    aria-label="전체 지도 보기"
+                  >
+                    <span class="fit-icon" aria-hidden="true"></span>
+                  </button>
+                </div>
               </div>
-              <p id="graph-message" class="graph-message" role="status"></p>
-              <div class="map-actions" aria-label="지도 배율">
-                <button
-                  type="button"
-                  id="zoom-out"
-                  aria-label="축소"
-                  title="축소"
+              <div class="map-footer">
+                <fieldset id="layers">
+                  <legend class="sr-only">지도에 표시할 층</legend>
+                  <label>
+                    <input type="checkbox" checked value="1" />
+                    <i class="layer-dot claim" aria-hidden="true"></i>
+                    <span><strong>위층 · 주장</strong><small>논문이 제시하는 결론</small></span>
+                  </label>
+                  <label>
+                    <input type="checkbox" checked value="2" />
+                    <i class="layer-dot assumption" aria-hidden="true"></i>
+                    <span><strong>가운데층 · 가정·정의</strong><small>결론이 전제하는 조건과 용어의 뜻</small></span>
+                  </label>
+                  <label>
+                    <input type="checkbox" checked value="3" />
+                    <i class="layer-dot evidence" aria-hidden="true"></i>
+                    <span><strong>아래층 · 근거·방법·한계</strong><small>결론을 뒷받침하는 자료, 연구 방법과 한계</small></span>
+                  </label>
+                </fieldset>
+                <label class="switch-label"
+                  ><input type="checkbox" id="focus" /><span
+                    class="switch"
+                    aria-hidden="true"
+                  ></span
+                  >연결만 보기</label
                 >
-                  −
-                </button>
-                <button
-                  type="button"
-                  id="zoom-in"
-                  aria-label="확대"
-                  title="확대"
-                >
-                  +
-                </button>
-                <button
-                  type="button"
-                  id="fit"
-                  title="전체 지도 보기"
-                  aria-label="전체 지도 보기"
-                >
-                  <span class="fit-icon" aria-hidden="true"></span>
-                </button>
               </div>
-            </div>
-            <div class="map-footer">
-              <fieldset id="layers">
-                <legend class="sr-only">지도에 표시할 층</legend>
-                <label>
-                  <input type="checkbox" checked value="1" />
-                  <i class="layer-dot claim" aria-hidden="true"></i>
-                  <span><strong>위층 · 주장</strong><small>논문이 제시하는 결론</small></span>
-                </label>
-                <label>
-                  <input type="checkbox" checked value="2" />
-                  <i class="layer-dot assumption" aria-hidden="true"></i>
-                  <span><strong>가운데층 · 가정·정의</strong><small>결론이 전제하는 조건과 용어의 뜻</small></span>
-                </label>
-                <label>
-                  <input type="checkbox" checked value="3" />
-                  <i class="layer-dot evidence" aria-hidden="true"></i>
-                  <span><strong>아래층 · 근거·방법·한계</strong><small>결론을 뒷받침하는 자료, 연구 방법과 한계</small></span>
-                </label>
-              </fieldset>
-              <label class="switch-label"
-                ><input type="checkbox" id="focus" /><span
-                  class="switch"
-                  aria-hidden="true"
-                ></span
-                >연결만 보기</label
-              >
-            </div>
-            <p class="gesture-hint">
-              드래그로 회전 · 스크롤 또는 두 손가락으로 확대
-            </p>
-          </section>
+              <p class="gesture-hint map-meta">드래그로 회전 · 스크롤 또는 두 손가락으로 확대</p>
+            </section>
 
-          <aside class="inspector" aria-labelledby="inspector-heading">
-            <header class="inspector-head">
-              <span class="book-icon" aria-hidden="true"></span>
-              <h2 id="inspector-heading" tabindex="-1">주장 비교</h2>
-              <button id="overview-back" type="button" class="quiet" hidden>주장 목록으로</button>
-            </header>
-            <div id="claim-overview" aria-labelledby="inspector-heading"></div>
-            <div id="node-detail" hidden>
-              <div class="selection">
-                <span id="node-kind" class="kind-pill"></span>
-                <span id="inspector-title" class="sr-only"
-                  >노드를 선택하세요</span
-                >
-                <p id="node-summary">지도나 목록에서 노드를 선택하세요.</p>
-              </div>
-              <div id="page-section" class="page-section">
-                <div class="source-header">
-                  <h3>원문 페이지</h3>
-                  <button id="source-expand" type="button" class="quiet" aria-controls="source" aria-expanded="false" disabled>원문 넓게 보기</button>
+            <aside id="inspector-panel" class="inspector" aria-labelledby="inspector-heading" hidden>
+              <header class="inspector-head">
+                <span class="book-icon" aria-hidden="true"></span>
+                <h2 id="inspector-heading" tabindex="-1">주장 비교</h2>
+                <button id="overview-back" type="button" class="quiet" hidden>주장 목록으로</button>
+                <button id="inspector-close" class="quiet" type="button" aria-label="패널 닫기" title="패널 닫기">×</button>
+              </header>
+              <div id="claim-overview" aria-labelledby="inspector-heading"></div>
+              <div id="node-detail" hidden>
+                <div class="selection">
+                  <span id="node-kind" class="kind-pill"></span>
+                  <span id="inspector-title" class="sr-only"
+                    >노드를 선택하세요</span
+                  >
+                  <p id="node-summary">지도나 목록에서 노드를 선택하세요.</p>
                 </div>
-                <p id="source-meta" class="source-meta"></p>
-                <div
-                  id="source"
-                  class="source"
-                  tabindex="0"
-                  aria-label="강조 표시된 페이지 원문"
-                ></div>
-              </div>
-              <div id="related-section" class="related-section">
-                <div class="section-heading">
-                  <h3 id="connections-heading">연결된 노드</h3>
-                  <span id="connections-count" class="count">0</span>
+                <div id="page-section" class="page-section">
+                  <div class="source-header">
+                    <h3>원문 페이지</h3>
+                    <button id="source-expand" type="button" class="quiet" aria-controls="source" aria-expanded="false" disabled>원문 넓게 보기</button>
+                  </div>
+                  <p id="source-meta" class="source-meta"></p>
+                  <div
+                    id="source"
+                    class="source"
+                    tabindex="0"
+                    aria-label="강조 표시된 페이지 원문"
+                  ></div>
                 </div>
-                <div id="connections" class="connections"></div>
+                <div id="related-section" class="related-section">
+                  <div class="section-heading">
+                    <h3 id="connections-heading">연결된 노드</h3>
+                    <span id="connections-count" class="count">0</span>
+                  </div>
+                  <div id="connections" class="connections"></div>
+                </div>
               </div>
+            </aside>
+          </div>
+          <section id="answer" aria-label="프롬프트 결과" hidden>
+            <div id="answer-history"></div>
+            <p id="answer-question"></p>
+            <p id="answer-text"></p>
+            <div id="answer-sources"></div>
+          </section>
+        </div>
+
+        <div class="composer-dock">
+          <form id="composer" aria-label="논문 프롬프트">
+            <input type="file" id="composer-file" accept=".pdf,.md,.txt" hidden />
+            <div class="attachment">
+              <span id="attachment-name" hidden></span>
+              <button id="remove-attachment" type="button" aria-label="첨부 취소" title="첨부 취소" hidden>×</button>
             </div>
-          </aside>
+            <div class="composer-row">
+              <button id="attach" type="button" aria-label="논문 첨부" title="논문 첨부">+</button>
+              <textarea id="prompt" maxlength="2000" rows="1" aria-label="논문 프롬프트" placeholder="논문에 대해 물어보세요"></textarea>
+              <button id="send-prompt" type="submit" aria-label="보내기" title="보내기"><span class="send-arrow" aria-hidden="true"></span></button>
+            </div>
+          </form>
+          <p id="composer-status" role="status"></p>
         </div>
       </section>
     </main>

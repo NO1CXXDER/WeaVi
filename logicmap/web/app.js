@@ -1,3 +1,5 @@
+import { createComposer } from './composer.js';
+
 const el = id => document.getElementById(id);
 const states = { uploaded: '대기 중', parsing: '본문 읽는 중', extracting: '논리 추출 중', done: '완료', failed: '실패' };
 const kinds = { claim: '주장', evidence: '근거', method: '방법', assumption: '가정', limitation: '한계', definition: '정의' };
@@ -93,8 +95,8 @@ async function requestResponse(path, options = {}, credential = token) {
     }
     const reasons = {
       401: '토큰이 올바르지 않습니다.', 404: '요청한 항목을 찾을 수 없습니다.',
-      409: '작업 상태가 바뀌었습니다.', 413: '최대 크기 20 MiB를 초과했습니다.',
-      415: 'PDF, Markdown, 텍스트 파일을 선택하세요.', 422: path === '/notes' ? '제목과 본문을 확인하세요.' : '파일 형식과 내용을 확인하세요.',
+      409: path.endsWith('/questions') ? '문서 본문이 준비되면 질문할 수 있어요.' : '작업 상태가 바뀌었습니다.', 413: '최대 크기 20 MiB를 초과했습니다.',
+      415: 'PDF, Markdown, 텍스트 파일을 선택하세요.', 422: path.endsWith('/questions') ? '질문은 1~2000자로 입력하세요.' : path === '/notes' ? '제목과 본문을 확인하세요.' : '파일 형식과 내용을 확인하세요.',
       503: '서버 설정과 연결 상태를 확인하세요.',
     };
     throw new Error(reasons[response.status] ?? '요청을 처리하지 못했습니다.');
@@ -193,6 +195,7 @@ function applyFilters() {
   }
   const visible = graph.nodes.filter(node =>
     levels.includes(node.level) && (!focus || neighborhood.has(node.id)));
+  el('inspector-toggle').disabled = !graph.nodes.length;
   const inspecting = Boolean(selectedId);
   el('claim-overview').hidden = inspecting;
   el('overview-back').hidden = !inspecting;
@@ -243,6 +246,7 @@ async function selectNode(id) {
   const moveFocus = document.activeElement?.matches('.overview-node, .connection');
   if (!selectedId || node.kind === 'claim') overviewOrigin = node.id;
   clearDetail();
+  setInspectorOpen(true);
   selectedId = id;
   const input = el('layers').querySelector('input[value="' + node.level + '"]');
   if (input) input.checked = true;
@@ -262,9 +266,6 @@ async function selectNode(id) {
     if (signal.aborted) return;
     el('source-meta').textContent = 'p. ' + detail.anchor.page + ' · ' + detail.documentTitle;
     highlight(detail.pageText, detail.anchor);
-    if (matchMedia('(max-width: 1068px)').matches) {
-      document.querySelector('.inspector').scrollIntoView({block: 'start'});
-    }
     const supportRank = c => Number(node.kind === 'claim' && c.kind === 'evidence' && c.direction === 'incoming' && c.relation === 'supports');
     const connections = [...detail.connections].sort((a, b) => supportRank(b) - supportRank(a));
     const labels = new Set(connections.map(c => connectionLabel(node.kind, c)));
@@ -300,6 +301,9 @@ function resetView(id) {
   const selected = documents.find(doc => doc.documentId === id);
   const isNote = selected?.type === 'note';
   loadedNoteId = null;
+  composer.openDocument(selected);
+  el('inspector-toggle').hidden = !selected || isNote;
+  setInspectorOpen(false);
   resetSourceWidth();
   el('doc-title').textContent = selected?.title ?? '문서를 선택하세요';
   el('note-content').textContent = '';
@@ -442,13 +446,13 @@ el('auth-dialog').addEventListener('cancel', event => {
 });
 el('auth-dialog').addEventListener('close', () => { el('token').value = ''; });
 
-async function upload(file) {
-  if (!file || uploading) return;
-  if (!token) { openAuth(); return; }
+async function uploadFile(file, analysisFocus = '') {
+  if (uploading) throw new Error('진행 중인 업로드가 끝나면 다시 시도하세요.');
   const credential = token;
   const signal = viewRequest.signal;
   const body = new FormData();
   body.append('file', file);
+  if (analysisFocus) body.append('analysisFocus', analysisFocus);
   uploading = true;
   el('upload').disabled = true;
   message('upload-feedback', file.name + ' 업로드 중…');
@@ -456,17 +460,32 @@ async function upload(file) {
     const result = await request('/documents', { method: 'POST', body });
     if (credential !== token) return;
     message('upload-feedback', file.name + ' 업로드 완료');
-    await refresh(signal.aborted ? null : result.documentId);
+    try {
+      await refresh(signal.aborted ? null : result.documentId);
+    } catch (error) {
+      if (credential === token) message('upload-feedback', '업로드 완료 · ' + displayError(error));
+    }
     clearTimeout(timer);
     if (credential === token) timer = setTimeout(poll, 1000);
-  } catch (error) {
-    if (credential === token) message('upload-feedback', displayError(error));
   } finally {
     uploading = false;
     el('upload').disabled = false;
     el('file').value = '';
   }
 }
+
+function requireLogin() {
+  if (!token) openAuth();
+  return Boolean(token);
+}
+
+async function upload(file) {
+  if (!file || !requireLogin()) return;
+  try { await uploadFile(file); }
+  catch (error) { message('upload-feedback', displayError(error)); }
+}
+
+const composer = createComposer({request, upload: uploadFile, requireLogin, displayError});
 
 el('upload').addEventListener('click', () => el('file').click());
 el('file').addEventListener('change', () => upload(el('file').files[0]));
@@ -590,6 +609,28 @@ function resetSourceWidth() {
   el('source-expand').textContent = '원문 넓게 보기';
 }
 
+function setInspectorOpen(open) {
+  el('inspector-panel').hidden = !open;
+  el('inspector-toggle').setAttribute('aria-expanded', String(open));
+  if (open) el('graph-reader').scrollIntoView({block: 'start'});
+}
+
+function closeInspector() {
+  setInspectorOpen(false);
+  el('inspector-toggle').focus({preventScroll: true});
+}
+
+el('inspector-close').addEventListener('click', closeInspector);
+el('inspector-toggle').addEventListener('click', () => {
+  if (!el('inspector-panel').hidden) return closeInspector();
+  clearDetail();
+  el('focus').checked = false;
+  resetSourceWidth();
+  applyFilters();
+  setInspectorOpen(true);
+  el('inspector-heading').focus({preventScroll: true});
+});
+
 el('overview-back').addEventListener('click', () => {
   clearDetail();
   el('focus').checked = false;
@@ -630,8 +671,8 @@ else openAuth();
 const sidebarMedia = matchMedia('(max-width: 833px)');
 const sidebarToggle = el('sidebar-toggle');
 const workspace = document.querySelector('.workspace');
-let desktopFolded = false;
-try { desktopFolded = localStorage.getItem('logicmap.sidebar.folded') === 'true'; } catch {}
+let desktopFolded = true;
+try { desktopFolded = localStorage.getItem('logicmap.sidebar.folded') !== 'false'; } catch {}
 function setSidebarFolded(folded) {
   workspace.classList.toggle('folded', folded);
   sidebarToggle.setAttribute('aria-expanded', String(!folded));
@@ -658,7 +699,9 @@ el('library').addEventListener('click', event => {
   if (event.target.closest('.document, .node-option')) closeMobileSidebar();
 });
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && !document.querySelector('dialog[open]')) closeMobileSidebar();
+  if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+  if (sidebarMedia.matches && !workspace.classList.contains('folded')) closeMobileSidebar();
+  else if (!el('inspector-panel').hidden) closeInspector();
 });
 sidebarMedia.addEventListener('change', () => setSidebarFolded(sidebarMedia.matches || desktopFolded));
 setSidebarFolded(sidebarMedia.matches || desktopFolded);

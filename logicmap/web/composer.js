@@ -1,0 +1,184 @@
+const el = id => document.getElementById(id);
+
+function sourceList(sources) {
+  return sources.map(({page, quote}) => {
+    const item = document.createElement('blockquote');
+    const label = document.createElement('strong');
+    label.textContent = 'p. ' + page;
+    item.append(label, document.createTextNode('  ' + quote));
+    return item;
+  });
+}
+
+function answerText(question) {
+  switch (question.state) {
+    case 'done': return question.answer;
+    case 'failed': return '답변을 만들지 못했어요. ' + (question.error ?? '');
+    case 'running': return '논문에서 근거를 확인하고 있어요…';
+    default: return '답변을 기다리는 중…';
+  }
+}
+
+export function createComposer({request, upload, requireLogin, displayError}) {
+  let documentId = null;
+  let selectedFile = null;
+  let sending = false;
+  let view = new AbortController();
+  let pollTimer;
+  let revision = 0;
+  let history = [];
+  let historyKey = '';
+  let historyError = false;
+
+  const form = el('composer');
+  const prompt = el('prompt');
+  const picker = el('composer-file');
+
+  function status(text) {
+    el('composer-status').textContent = text;
+    el('composer-status').hidden = !text;
+  }
+
+  function update() {
+    prompt.placeholder = selectedFile ? '지도에서 집중할 분석 주제 (선택)' :
+      documentId ? '이 논문에 대해 물어보세요' : '논문을 첨부해 분석을 시작하세요';
+    prompt.disabled = sending || (!documentId && !selectedFile);
+    el('attach').disabled = sending;
+    el('remove-attachment').disabled = sending;
+    el('attachment-name').hidden = el('remove-attachment').hidden = !selectedFile;
+    el('attachment-name').textContent = selectedFile?.name ?? '';
+    el('send-prompt').disabled = sending || (!selectedFile && !(documentId && prompt.value.trim()));
+    el('send-prompt').setAttribute('aria-label', selectedFile ? '논문 분석 시작' : '질문 보내기');
+  }
+
+  function renderHistory(records) {
+    const key = JSON.stringify(records);
+    if (key === historyKey) return;
+    historyKey = key;
+    history = records;
+    const [latest, ...previous] = records;
+    el('answer').hidden = !latest;
+    el('answer-question').textContent = latest?.prompt ?? '';
+    el('answer-text').textContent = latest ? answerText(latest) : '';
+    el('answer-sources').replaceChildren(...sourceList(latest?.sources ?? []));
+    const entries = previous.map(record => {
+      const entry = document.createElement('details');
+      const heading = document.createElement('summary');
+      heading.textContent = record.prompt;
+      const answer = document.createElement('p');
+      answer.textContent = answerText(record);
+      entry.append(heading, answer, ...sourceList(record.sources ?? []));
+      return entry;
+    });
+    el('answer-history').replaceChildren(...entries);
+  }
+
+  async function loadHistory() {
+    clearTimeout(pollTimer);
+    const signal = view.signal;
+    const sequence = ++revision;
+    if (!documentId) return;
+    try {
+      const records = await request('/documents/' + encodeURIComponent(documentId) + '/questions', {signal});
+      if (signal.aborted || sequence !== revision) return;
+      if (historyError) status('');
+      historyError = false;
+      renderHistory(records);
+      if (records.some(item => item.state === 'queued' || item.state === 'running')) {
+        pollTimer = setTimeout(loadHistory, 1500);
+      }
+    } catch (error) {
+      if (signal.aborted || sequence !== revision) return;
+      historyError = true;
+      status('질문 내역을 불러오지 못했어요. ' + displayError(error));
+      pollTimer = setTimeout(loadHistory, 6000);
+    }
+  }
+
+  function openDocument(doc) {
+    view.abort();
+    view = new AbortController();
+    clearTimeout(pollTimer);
+    documentId = doc && doc.type !== 'note' ? doc.documentId : null;
+    prompt.value = '';
+    selectedFile = null;
+    status('');
+    historyError = false;
+    renderHistory([]);
+    update();
+    if (documentId) loadHistory();
+  }
+
+  el('attach').addEventListener('click', () => { if (requireLogin()) picker.click(); });
+  function stage(file) {
+    if (!file || sending) return;
+    if (!/\.(pdf|md|txt)$/i.test(file.name) || file.size > 20 * 1024 * 1024) {
+      status('PDF, MD, TXT 파일을 20 MiB 이하로 첨부하세요.');
+      return;
+    }
+    selectedFile = file;
+    status('');
+    update();
+    prompt.focus();
+  }
+  picker.addEventListener('change', () => {
+    stage(picker.files[0]);
+    picker.value = '';
+  });
+  form.addEventListener('dragover', event => event.preventDefault());
+  form.addEventListener('drop', event => {
+    event.preventDefault();
+    if (requireLogin()) stage(event.dataTransfer.files[0]);
+  });
+  el('remove-attachment').addEventListener('click', () => {
+    selectedFile = null;
+    status('');
+    update();
+    el('attach').focus();
+  });
+  prompt.addEventListener('input', update);
+  prompt.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
+      event.preventDefault();
+      if (!el('send-prompt').disabled) form.requestSubmit();
+    }
+  });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (sending || !requireLogin()) return;
+    const text = prompt.value.trim();
+    if (!selectedFile && !(documentId && text)) return;
+    const signal = view.signal;
+    sending = true;
+    update();
+    try {
+      if (selectedFile) {
+        status('논문을 업로드하고 있어요…');
+        await upload(selectedFile, text);
+        if (!signal.aborted) {
+          selectedFile = null;
+          prompt.value = '';
+          status('업로드 완료');
+        }
+      } else {
+        status('질문을 보내고 있어요…');
+        const record = await request('/documents/' + encodeURIComponent(documentId) + '/questions', {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({prompt: text}),
+        });
+        if (signal.aborted) return;
+        prompt.value = '';
+        status('');
+        renderHistory([record, ...history.filter(item => item.questionId !== record.questionId)]);
+        el('answer').scrollIntoView({block: 'nearest'});
+        await loadHistory();
+      }
+    } catch (error) {
+      if (!signal.aborted) status(displayError(error));
+    } finally {
+      sending = false;
+      update();
+    }
+  });
+  return {openDocument};
+}
