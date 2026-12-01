@@ -217,7 +217,7 @@ async function selectNode(id, revealSource = true) {
     if (signal.aborted) return;
     el('source-meta').textContent = 'p. ' + detail.anchor.page + ' · ' + detail.documentTitle;
     highlight(detail.pageText, detail.anchor);
-    if (revealSource && matchMedia('(max-width: 1000px)').matches) {
+    if (revealSource && matchMedia('(max-width: 1068px)').matches) {
       document.querySelector('.inspector').scrollIntoView({block: 'start'});
     }
     const labels = new Set(detail.connections.map(c => connectionLabel(node.kind, c)));
@@ -545,7 +545,7 @@ el('fit').addEventListener('click', () => graphView?.fit());
 
 resetView(null);
 import('./graph.js').then(({ createGraph }) => {
-  graphView = createGraph(el('graph'), selectNode);
+  graphView = createGraph(el('graph'), selectNode, kinds);
   graphView.setData(graph);
   applyFilters();
 }).catch(() => {
@@ -556,7 +556,7 @@ try { token = sessionStorage.getItem(sessionKey) ?? ''; } catch { /* Optional ta
 if (token) connect(token).catch(error => openAuth(displayError(error)));
 else openAuth();
 
-const sidebarMedia = matchMedia('(max-width: 700px)');
+const sidebarMedia = matchMedia('(max-width: 833px)');
 const sidebarToggle = el('sidebar-toggle');
 const workspace = document.querySelector('.workspace');
 let desktopFolded = false;

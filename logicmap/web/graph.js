@@ -5,20 +5,20 @@ stylesheet.rel = "stylesheet";
 stylesheet.href = new URL("./graph.css", import.meta.url).href;
 document.head.append(stylesheet);
 
-const colors = {
-  claim: "#69a9ff", evidence: "#5ce2b0", method: "#b4c4d7",
-  assumption: "#f6d46d", limitation: "#ffa775", definition: "#ba9afc",
-};
 const relations = {
-  supports: "#55c8a1", contradicts: "#f68089", assumes: "#d1b665",
-  defines: "#9caabd", cites: "#78889b",
+  supports: "#cccccc", contradicts: "#ffffff", assumes: "#cccccc",
+  defines: "#fafafc", cites: "#7a7a7a",
 };
 const layerNames = ["위층 · 주장", "가운데층 · 가정·정의", "아래층 · 근거·방법·한계"];
 const levelZ = level => (2 - level) * 58;
 const dashed = edge => edge.relation === "assumes" || edge.relation === "defines";
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function createGraph(container, onSelect) {
+export function createGraph(container, onSelect, kindNames) {
+  const style = getComputedStyle(container);
+  const colors = Object.fromEntries(Object.keys(kindNames).map(kind =>
+    [kind, style.getPropertyValue("--" + kind).trim()]
+  ));
   const stage = document.createElement("div");
   const guides = document.createElement("canvas");
   const labels = document.createElement("div");
@@ -85,8 +85,8 @@ export function createGraph(container, onSelect) {
           else pen.lineTo(point.x, point.y);
         });
         pen.closePath();
-        pen.fillStyle = "rgba(128, 183, 207, .023)";
-        pen.strokeStyle = "rgba(124, 124, 124, .44)";
+        pen.fillStyle = "rgba(245, 245, 247, .025)";
+        pen.strokeStyle = "rgba(204, 204, 204, .32)";
         pen.fill();
         pen.stroke();
         const edge = projected.reduce((left, p) => p.x < left.x ? p : left);
@@ -266,18 +266,17 @@ export function createGraph(container, onSelect) {
         target.degree++;
         return {...e, source, target};
       });
-      pen.font = '500 11px system-ui, sans-serif';
+      pen.font = '400 12px ' + style.fontFamily;
       for (const n of nodes) {
         const button = document.createElement("button");
         button.type = "button";
         button.className = "map-label";
-        button.textContent = n.text;
-        button.title = n.text;
+        button.textContent = kindNames[n.kind] ? kindNames[n.kind] + " · " + n.text : n.text;
+        button.title = button.textContent;
         button.tabIndex = -1; // The external node list provides full keyboard navigation.
         button.setAttribute("aria-pressed", "false");
-        button.style.setProperty("--node-color", colors[n.kind] || colors.method);
         button.addEventListener("click", () => onSelect(n.id));
-        n.labelWidth = Math.ceil(pen.measureText(n.text.slice(0, 130)).width) + 12;
+        n.labelWidth = Math.ceil(pen.measureText(button.textContent.slice(0, 130)).width) + 12;
         labels.append(button);
         buttons.set(n.id, button);
       }
