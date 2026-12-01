@@ -21,9 +21,9 @@
   margin: 0;
   padding: 2px 7px;
   border: 1px solid transparent;
-  border-radius: 5px;
+  border-radius: 8px;
   color: var(--ink);
-  background: var(--sidebar);
+  background: var(--pearl);
   font: inherit;
   font-size: 13px;
   line-height: 1.4;
@@ -40,7 +40,7 @@
   font-weight: 600;
 }
 .logicmap-graph .map-label:hover {
-  border-color: var(--subtle);
+  border-color: var(--accent);
 }
 .logicmap-graph .map-label[data-connected] {
   border-inline-start-color: var(--focus);
@@ -48,7 +48,7 @@
 .logicmap-graph .map-label[aria-pressed="true"] {
   border-color: var(--focus);
   background: var(--surface);
-  color: var(--ink);
+  color: var(--accent);
 }
 .logicmap-graph .map-fallback {
   position: absolute;
@@ -71,8 +71,8 @@
   padding: 3px 6px;
   font-size: 12px;
   line-height: 1.4;
-  color: var(--ink-muted);
-  background: var(--soft);
-  border-radius: 5px;
+  color: var(--subtle);
+  background: var(--pearl);
+  border-radius: 8px;
   white-space: nowrap;
 }
