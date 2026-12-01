@@ -4,15 +4,14 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#101010" />
-    <title>LogicMap · 논문 작업공간</title>
+    <title>Lovis · 논문 작업공간</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="/assets/lovis-icon.png" />
     <link rel="stylesheet" href="/assets/workspace.css" />
     <script type="module" src="/assets/app.js"></script>
   </head>
   <body>
     <nav class="rail" aria-label="작업공간 도구">
-      <span class="brand-mark" aria-label="LogicMap" role="img">
-        <span class="app-icon" aria-hidden="true"><i></i><i></i><i></i></span>
-      </span>
+      <img class="rail-logo" src="/assets/lovis.webp" width="320" height="200" alt="Lovis" />
       <button id="sidebar-toggle" class="rail-button" type="button" aria-controls="library" aria-expanded="false" aria-label="사이드바 펼치기" title="사이드바 펼치기">
         <span class="panel-icon" aria-hidden="true"></span>
       </button>
@@ -48,7 +47,7 @@
       <section class="document-workspace" aria-label="선택한 문서">
         <header class="document-header">
           <div class="document-heading">
-            <span class="wordmark">LogicMap</span>
+            <img class="wordmark" src="/assets/lovis.webp" width="320" height="200" alt="Lovis" />
             <span class="header-divider" aria-hidden="true">/</span>
             <h1 id="doc-title">문서를 선택하세요</h1>
             <span id="status" class="status"></span>
@@ -233,12 +232,10 @@
       aria-describedby="auth-help"
     >
       <form id="auth-form">
-        <span class="app-icon auth-icon" aria-hidden="true"
-          ><i></i><i></i><i></i
-        ></span>
+        <img class="auth-logo" src="/assets/lovis.webp" width="320" height="200" alt="Lovis" />
         <h2 id="auth-title">작업공간 연결</h2>
         <p id="auth-help">
-          문서를 열려면 이 LogicMap에 설정한 로컬 접근 토큰을 입력하세요.
+          문서를 열려면 이 작업공간에 설정한 로컬 접근 토큰을 입력하세요.
         </p>
         <label for="token">로컬 접근 토큰</label>
         <input
