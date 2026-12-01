@@ -12,13 +12,13 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, StrictStr, ValidationError
+from pydantic import BaseModel, ConfigDict, StrictStr, ValidationError
 from python_multipart.exceptions import MultipartParseError
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 
-from . import question_store
+from . import question_store, session_store
 from .exports import document_summary, markdown_export
 from .graph_store import get_graph, get_node, retry_job
 from .parsing import InvalidUpload, ParseFailure, parse_upload
@@ -150,6 +150,19 @@ class ProjectAssignment(BaseModel):
     projectId: StrictStr | None
 
 
+class NewSessionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: StrictStr
+    documentId: StrictStr
+    projectId: StrictStr | None = None
+
+
+class SessionChanges(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: StrictStr | None = None
+    projectId: StrictStr | None = None
+
+
 class QuestionInput(BaseModel):
     prompt: StrictStr
 
@@ -175,6 +188,39 @@ def checked_title(value: str) -> str:
     if not title or len(title) > 200 or len(title.splitlines()) != 1 or any(ord(c) < 32 for c in title):
         raise HTTPException(422, "Supply a single-line title of 1 to 200 characters.")
     return title
+
+
+@api.get("/sessions")
+def sessions(request: Request) -> list[dict]:
+    return session_store.list_sessions(request.app.state.data_dir)
+
+
+@api.post("/sessions", status_code=201, openapi_extra=json_request(NewSessionInput))
+async def new_session(request: Request) -> dict:
+    payload = await read_json(request, NewSessionInput, limit=REQUEST_OVERHEAD_BYTES)
+    try:
+        return await run_in_threadpool(
+            session_store.create, request.app.state.data_dir, payload.documentId, checked_title(payload.title),
+            payload.projectId,
+        )
+    except KeyError as error:
+        raise HTTPException(404, "Unknown document or project.") from error
+    except ValueError as error:
+        raise HTTPException(409, str(error)) from error
+
+
+@api.patch("/sessions/{session_id}", openapi_extra=json_request(SessionChanges))
+async def change_session(request: Request, session_id: str) -> dict:
+    payload = await read_json(request, SessionChanges, limit=REQUEST_OVERHEAD_BYTES)
+    changes = payload.model_dump(exclude_unset=True)
+    if not changes:
+        raise HTTPException(422, "Supply a title or a projectId.")
+    if "title" in changes:
+        changes["title"] = checked_title(payload.title or "")
+    try:
+        return await run_in_threadpool(session_store.update, request.app.state.data_dir, session_id, changes)
+    except KeyError as error:
+        raise HTTPException(404, "Unknown session or project.") from error
 
 
 @api.get("/projects")
@@ -237,13 +283,45 @@ def read_note(request: Request, document_id: str) -> dict:
     return note
 
 
-@api.post("/documents/{document_id}/questions", status_code=202, openapi_extra=json_request(QuestionInput))
-async def ask_question(request: Request, document_id: str) -> dict:
+async def question_prompt(request: Request) -> str:
     # Leave space for a Unicode prompt encoded as JSON escape sequences.
     question = await read_json(request, QuestionInput, limit=REQUEST_OVERHEAD_BYTES)
     prompt = question.prompt.strip()
     if not prompt or len(question.prompt) > MAX_PROMPT_CHARS:
         raise HTTPException(422, "Supply a question of 1 to 2000 characters.")
+    return prompt
+
+
+@api.post("/sessions/{session_id}/questions", status_code=202, openapi_extra=json_request(QuestionInput))
+async def ask_in_session(request: Request, session_id: str) -> dict:
+    prompt = await question_prompt(request)
+    try:
+        return await run_in_threadpool(question_store.enqueue_in_session, request.app.state.data_dir, session_id, prompt)
+    except KeyError as error:
+        raise HTTPException(404, "Unknown session.") from error
+    except ValueError as error:
+        raise HTTPException(409, str(error)) from error
+
+
+@api.get("/sessions/{session_id}/questions")
+def session_questions(request: Request, session_id: str) -> list[dict]:
+    try:
+        return question_store.recent_in_session(request.app.state.data_dir, session_id)
+    except KeyError as error:
+        raise HTTPException(404, "Unknown session.") from error
+
+
+@api.get("/sessions/{session_id}/questions/{question_id}")
+def session_question(request: Request, session_id: str, question_id: str) -> dict:
+    question = question_store.get_in_session(request.app.state.data_dir, session_id, question_id)
+    if question is None:
+        raise HTTPException(404, "Unknown question.")
+    return question
+
+
+@api.post("/documents/{document_id}/questions", status_code=202, openapi_extra=json_request(QuestionInput))
+async def ask_question(request: Request, document_id: str) -> dict:
+    prompt = await question_prompt(request)
     try:
         return await run_in_threadpool(question_store.enqueue, request.app.state.data_dir, document_id, prompt)
     except KeyError as error:

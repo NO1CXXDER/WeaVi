@@ -140,6 +140,39 @@ def initialize_storage(directory: Path) -> None:
         )
         connection.execute("CREATE INDEX IF NOT EXISTS questions_document ON questions(document_id)")
         connection.execute("CREATE INDEX IF NOT EXISTS questions_queue ON questions(state)")
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS sessions (
+                id TEXT PRIMARY KEY NOT NULL,
+                document_id TEXT NOT NULL REFERENCES documents(id),
+                title TEXT NOT NULL CHECK (length(title) > 0),
+                project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+                legacy INTEGER NOT NULL DEFAULT 0 CHECK (legacy IN (0, 1)),
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%f','now')),
+                updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%f','now'))
+            )
+            """
+        )
+        connection.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS sessions_legacy_document ON sessions(document_id) WHERE legacy = 1"
+        )
+        if "session_id" not in {row["name"] for row in connection.execute("PRAGMA table_info(questions)")}:
+            connection.execute("ALTER TABLE questions ADD COLUMN session_id TEXT REFERENCES sessions(id)")
+            # Before sessions, a paper's folder and all its questions formed one implicit conversation.
+            papers = connection.execute(
+                """SELECT id, title, project_id, created_at FROM documents AS d WHERE type != 'note'
+                   AND (project_id IS NOT NULL OR EXISTS (SELECT 1 FROM questions WHERE document_id = d.id))"""
+            )
+            connection.executemany(
+                """INSERT INTO sessions (id, document_id, title, project_id, legacy, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, 1, ?, ?)""",
+                ((str(uuid4()), row["id"], row["title"], row["project_id"], row["created_at"], row["created_at"]) for row in papers),
+            )
+            connection.execute(
+                """UPDATE questions SET session_id = (
+                   SELECT id FROM sessions WHERE legacy = 1 AND document_id = questions.document_id)"""
+            )
+        connection.execute("CREATE INDEX IF NOT EXISTS questions_session ON questions(session_id)")
         _recover_uploads(connection, uploads)
 
 
