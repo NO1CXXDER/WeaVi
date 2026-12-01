@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
-from logicmap import question_store, worker
+from logicmap import question_store, session_store, worker
 from logicmap.extract import extract
 from logicmap.storage import get_job, initialize_storage, register_upload
 
@@ -128,6 +128,35 @@ class WorkerTests(unittest.TestCase):
         answerer.assert_called_with([TEXT, "Appendix"], second["prompt"])
         self.assertNotIn("Private", failed["error"] + str(logs.output))
         self.assertFalse(worker.process_question(self.directory, answerer))
+
+    def test_followup_worker_sends_only_history_for_that_session_to_codex(self):
+        doc_id = register_upload(self.directory, "p.txt", "txt", TEXT.encode(), [TEXT], None)["documentId"]
+        session = session_store.create(self.directory, doc_id, "비교")["sessionId"]
+        other = session_store.create(self.directory, doc_id, "다른 대화")["sessionId"]
+        for sid, prompt, answer in [(session, "첫 질문", "첫 답변"), (other, "다른 질문", "다른 답변")]:
+            qid = question_store.enqueue_in_session(self.directory, sid, prompt)["questionId"]
+            self.assertEqual(question_store.claim_next(self.directory)["questionId"], qid)
+            question_store.finish(self.directory, qid, answer, [])
+        current = question_store.enqueue_in_session(self.directory, session, "그 수치는?")
+        def respond(args, **options):
+            payload = json.loads(options["input"].splitlines()[-1])
+            self.assertEqual(payload["history"], [{"prompt": "첫 질문", "answer": "첫 답변"}])
+            self.assertEqual(payload["question"], current["prompt"])
+            reply = {"answer": "문서에 수치가 없습니다.", "sources": [{"page": 1, "quote": TEXT}]}
+            Path(args[args.index("-o") + 1]).write_text(json.dumps(reply))
+            return subprocess.CompletedProcess(args, 0)
+
+        with patch("logicmap.extract.subprocess.run", side_effect=respond) as cli:
+            self.assertTrue(worker.process_question(self.directory))
+        cli.assert_called_once()
+        saved = question_store.get_in_session(self.directory, session, current["questionId"])
+        self.assertEqual(saved["state"], "done")
+        self.assertEqual(saved["sources"], [{"page": 1, "quote": TEXT}])
+        # Existing two-argument integrations still receive a follow-up on a nonempty session.
+        injected = Mock(return_value=("확인", []))
+        question_store.enqueue_in_session(self.directory, session, "다음 질문")
+        self.assertTrue(worker.process_question(self.directory, injected))
+        injected.assert_called_once_with([TEXT], "다음 질문")
 
     def test_startup_marks_interrupted_questions_failed(self):
         ids = register_upload(self.directory, "p.txt", "txt", TEXT.encode(), [TEXT], None)

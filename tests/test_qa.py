@@ -38,6 +38,63 @@ class DocumentQuestionTests(unittest.TestCase):
         self.assertIn("Appendix beyond the graph.", payload)
         self.assertIn(json.dumps(question, ensure_ascii=False)[1:-1], payload)
 
+    def test_follow_up_sends_ordered_completed_turns_only_through_stdin(self):
+        turns = [
+            {"prompt": "첫 질문: 관찰 기간은?", "answer": "관찰 기간은 17주였습니다."},
+            {"prompt": "둘째 질문: 실험군은?", "answer": "실험군은 독립적으로 선정되었습니다."},
+        ]
+        quote = "Each participant attended four sessions."
+        source = {"page": 2, "quote": quote}
+        question = "그 기간에 몇 번 참여했어?"
+        with codex_reply({"answer": "네 번 참여했습니다.", "sources": [source]}) as cli:
+            answer, citations = answer_question(["Overview", quote], question, history=turns)
+        self.assertEqual(answer, "네 번 참여했습니다.")
+        self.assertEqual(citations, [source])
+        args, options = cli.call_args
+        payload = json.loads(options["input"].rsplit("\n", 1)[-1])
+        self.assertEqual(payload["question"], question)
+        self.assertEqual(
+            [(turn["prompt"], turn["answer"]) for turn in payload["history"]],
+            [(turn["prompt"], turn["answer"]) for turn in turns],
+        )
+        for turn in turns:
+            for text in (turn["prompt"], turn["answer"]):
+                self.assertFalse(any(text in arg for arg in args[0]))
+
+    def test_history_cannot_supply_a_missing_quotation(self):
+        unsupported = "Participants returned for an additional trial."
+        turns = [{"prompt": "추가 실험을 했나요?", "answer": unsupported}]
+        pages = ["The paper reports a single trial."]
+        question = "그 근거는?"
+        with codex_reply({"answer": "추가 실험에 참여했습니다.",
+                          "sources": [{"page": 1, "quote": unsupported}]}):
+            with self.assertRaises(ExtractionError):
+                answer_question(pages, question, history=turns)
+
+        with codex_reply({"answer": unsupported, "sources": []}):
+            baseline = answer_question(pages, question)
+            self.assertEqual(answer_question(pages, question, history=turns), baseline)
+        self.assertEqual(baseline[1], [])
+        self.assertNotIn(unsupported, baseline[0])
+
+    def test_elliptical_follow_up_uses_prior_question_to_locate_paper_evidence(self):
+        markers = [f"The trial label is t{index:03}." for index in range(100)]
+        pages = [marker + " General discussion." * 85 for marker in markers]
+        question = "그 값은?"
+        with codex_reply({"answer": "모름", "sources": []}) as baseline:
+            answer_question(pages, question)
+        # Choose a page that broad coverage alone misses on this long paper.
+        page = next(n for n, marker in enumerate(markers, start=1)
+                    if marker not in baseline.call_args.kwargs["input"])
+        quote = "The tracerneedle threshold was 17."
+        pages[page - 1] += " " + quote
+        turns = [{"prompt": "tracerneedle 실험을 설명해 줘.", "answer": "측정 실험입니다."}]
+        source = {"page": page, "quote": quote}
+        with codex_reply({"answer": "17입니다.", "sources": [source]}) as cli:
+            answer, citations = answer_question(pages, question, history=turns)
+        self.assertEqual((answer, citations), ("17입니다.", [source]))
+        self.assertIn(quote, cli.call_args.kwargs["input"])
+
     def test_long_document_selects_relevant_appendix_and_rejects_unseen_passages(self):
         # Every page has a unique, verifiable sentence; the full input exceeds the model budget.
         markers = [f"The record label is Sample-{number:03}." for number in range(100)]

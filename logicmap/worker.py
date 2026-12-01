@@ -75,7 +75,7 @@ def process_next(directory: Path, extractor: Callable[..., dict] = extract) -> b
 
 
 def process_question(
-    directory: Path, answerer: Callable[[list[str], str], tuple[str, list[dict]]] = answer_question,
+    directory: Path, answerer: Callable[[list[str], str], tuple[str, list[dict]]] | None = None,
 ) -> bool:
     question = question_store.claim_next(directory)
     if question is None:
@@ -87,7 +87,11 @@ def process_question(
     try:
         pages = graph_store.load_pages(directory, question["documentId"])
         failure = "Could not generate a verified answer. Check the Codex login and connection."
-        answer, sources = answerer(pages, question["prompt"])
+        if answerer is None:
+            history = question_store.history_for_question(directory, question_id)
+            answer, sources = answer_question(pages, question["prompt"], history)
+        else:
+            answer, sources = answerer(pages, question["prompt"])
         failure = "Could not save the answer."
         question_store.finish(directory, question_id, answer, sources)
         state = "done"
