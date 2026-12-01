@@ -1069,3 +1069,9 @@ dialog small {
   .library .document-list, .library .node-list { display: block; }
   .library .document, .library .node-option { width: 100%; max-width: none; }
 }
+
+#source-expand { margin-left: auto; font-size: 12px; }
+.source-wide .source { max-height: 60svh; }
+@media (min-width: 1001px) {
+  .reading-layout.source-wide { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}

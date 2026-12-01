@@ -137,6 +137,7 @@ function clearDetail() {
   message('node-summary', '지도나 목록에서 노드를 선택하세요.');
   el('source-meta').textContent = '';
   el('source').replaceChildren();
+  el('source-expand').disabled = true;
   el('connections').replaceChildren();
   el('connections-count').textContent = '0';
   el('page-section').hidden = true;
@@ -183,6 +184,11 @@ function highlight(text, anchor) {
   const source = el('source');
   source.replaceChildren(points.slice(0, anchor.charStart).join(''), mark, points.slice(anchor.charEnd).join(''));
   el('page-section').hidden = false;
+  el('source-expand').disabled = false;
+  centerSourceMark(source, mark);
+}
+
+function centerSourceMark(source, mark) {
   source.scrollTop += mark.getBoundingClientRect().top - source.getBoundingClientRect().top - source.clientHeight / 3;
 }
 
@@ -577,3 +583,13 @@ document.addEventListener('keydown', event => {
 });
 sidebarMedia.addEventListener('change', () => setSidebarFolded(sidebarMedia.matches || desktopFolded));
 setSidebarFolded(sidebarMedia.matches || desktopFolded);
+
+el('source-expand').addEventListener('click', () => {
+  const expanded = el('graph-reader').classList.toggle('source-wide');
+  const toggle = el('source-expand');
+  toggle.setAttribute('aria-expanded', String(expanded));
+  toggle.textContent = expanded ? '기본 크기로' : '원문 넓게 보기';
+  const source = el('source');
+  const mark = source.querySelector('mark');
+  if (mark) centerSourceMark(source, mark);
+});
