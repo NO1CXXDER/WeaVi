@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import os
 import secrets
 import sqlite3
@@ -9,7 +10,7 @@ from typing import Annotated, BinaryIO, Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import HTMLResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, StrictStr, ValidationError
@@ -478,9 +479,26 @@ def node_detail(request: Request, node_id: str) -> dict:
 app.include_router(api)
 
 WEB_DIR = Path(__file__).with_name("web")
+
+
+def web_asset_prefix(directory: Path) -> str:
+    # A change to any module must also invalidate cached modules that import it.
+    digest = hashlib.sha256()
+    for path in sorted(directory.rglob("*")):
+        if path.is_file():
+            digest.update(path.relative_to(directory).as_posix().encode() + b"\0")
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return "/assets/" + digest.hexdigest()[:16]
+
+
+WEB_PREFIX = web_asset_prefix(WEB_DIR)
+WORKSPACE_HTML = (WEB_DIR / "index.html").read_text(encoding="utf-8").replace(
+    '="/assets/', f'="{WEB_PREFIX}/',
+)
+app.mount(WEB_PREFIX, StaticFiles(directory=WEB_DIR), name="workspace_assets")
 app.mount("/assets", StaticFiles(directory=WEB_DIR), name="assets")
 
 
 @app.get("/", include_in_schema=False)
-def workspace() -> FileResponse:
-    return FileResponse(WEB_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+def workspace() -> HTMLResponse:
+    return HTMLResponse(WORKSPACE_HTML, headers={"Cache-Control": "no-cache"})

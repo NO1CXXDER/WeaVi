@@ -118,10 +118,22 @@ class DocumentApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("text/html", response.headers["content-type"])
         self.assertNotIn("integration-test-token", response.text)
-        for url in ("/assets/workspace.css", "/assets/app.js"):
+        self.assertEqual(response.headers["cache-control"], "no-cache")
+        for name in ("workspace.css", "app.js"):
+            url = f"{api.WEB_PREFIX}/{name}"
             self.assertIn(url, response.text)
             self.assertEqual(self.client.get(url).status_code, 200)
         self.assertEqual(self.client.get("/api/documents").status_code, 401)
+
+    def test_workspace_version_tracks_imported_sidebar_module(self):
+        module = self.directory / "library.js"
+        module.write_text("export const version = 1")
+        first = api.web_asset_prefix(self.directory)
+        module.write_text("export const version = 2")
+        self.assertNotEqual(first, api.web_asset_prefix(self.directory))
+        for name in ("library.js", "composer.js", "graph.js", "session-dialog.js"):
+            response = self.client.get(f"{api.WEB_PREFIX}/{name}")
+            self.assertEqual(response.content, (api.WEB_DIR / name).read_bytes())
 
     def test_api_operations_require_local_token(self):
         for headers in [{}, {"Authorization": "Bearer wrong-token"}]:
