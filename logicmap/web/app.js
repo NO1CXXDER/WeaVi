@@ -1,4 +1,5 @@
 import { createComposer } from './composer.js';
+import { createLibrary } from './library.js';
 
 const el = id => document.getElementById(id);
 const states = { uploaded: '대기 중', parsing: '본문 읽는 중', extracting: '논리 추출 중', done: '완료', failed: '실패' };
@@ -27,6 +28,7 @@ const sessionKey = 'logicmap.session-token';
 
 let token = '';
 let documents = [];
+let projects = null;
 let documentId = null;
 let job = null;
 let graph = emptyGraph();
@@ -42,7 +44,6 @@ let detailRequest = new AbortController();
 let authRequest;
 let listRevision = 0;
 let syncRevision = 0;
-let documentListKey;
 let timer;
 let uploading = false;
 let loadedNoteId = null;
@@ -93,13 +94,15 @@ async function requestResponse(path, options = {}, credential = token) {
       ++listRevision;
       clearTimeout(timer);
       documents = [];
+      projects = null;
+      library.reset();
       resetView(null);
       openAuth('토큰을 다시 입력하세요.');
     }
     const reasons = {
       401: '토큰이 올바르지 않습니다.', 404: '요청한 항목을 찾을 수 없습니다.',
       409: path.endsWith('/questions') ? '문서 본문이 준비되면 질문할 수 있어요.' : '작업 상태가 바뀌었습니다.', 413: '최대 크기 20 MiB를 초과했습니다.',
-      415: 'PDF, Markdown, 텍스트 파일을 선택하세요.', 422: path.endsWith('/questions') ? '질문은 1~2000자로 입력하세요.' : path === '/notes' ? '제목과 본문을 확인하세요.' : '파일 형식과 내용을 확인하세요.',
+      415: 'PDF, Markdown, 텍스트 파일을 선택하세요.', 422: path.startsWith('/projects') ? '프로젝트 이름은 한 줄로 1~200자까지 입력하세요.' : path.endsWith('/questions') ? '질문은 1~2000자로 입력하세요.' : path === '/notes' ? '제목과 본문을 확인하세요.' : '파일 형식과 내용을 확인하세요.',
       503: '서버 설정과 연결 상태를 확인하세요.',
     };
     throw new Error(reasons[response.status] ?? '요청을 처리하지 못했습니다.');
@@ -109,7 +112,7 @@ async function requestResponse(path, options = {}, credential = token) {
 
 async function request(path, options, credential) {
   const response = await requestResponse(path, options, credential);
-  return response.json();
+  return response.status === 204 ? null : response.json();
 }
 
 function displayError(error) {
@@ -117,27 +120,7 @@ function displayError(error) {
 }
 
 function renderDocuments() {
-  el('doc-count').textContent = documents.length;
-  const key = JSON.stringify([documentId, documents]);
-  if (documentListKey === key) return;
-  documentListKey = key;
-  const previous = document.activeElement;
-  const names = new Map();
-  for (const doc of documents) names.set(doc.title, (names.get(doc.title) ?? 0) + 1);
-  const buttons = documents.map(doc => {
-    const item = button('document', () => openDocument(doc));
-    item.dataset.documentId = doc.documentId;
-    item.dataset.state = doc.state ?? '';
-    if (doc.documentId === documentId) item.setAttribute('aria-current', 'true');
-    const state = doc.type === 'note' ? '노트' : states[doc.state] ?? '저장됨';
-    const caption = names.get(doc.title) > 1 ? state + ' · ' + doc.documentId.slice(0, 6) : state;
-    item.append(span('document-title', doc.title), span('document-state', caption));
-    return item;
-  });
-  el('documents').replaceChildren(...buttons);
-  if (previous?.classList.contains('document')) {
-    buttons.find(item => item.dataset.documentId === previous.dataset.documentId)?.focus({ preventScroll: true });
-  }
+  library.render(documents, documentId, projects);
 }
 
 function clearDetail() {
@@ -383,16 +366,25 @@ function openDocument(doc) {
   return syncDocument(doc);
 }
 
-async function refresh() {
-  const revision = ++listRevision;
-  const data = await request('/documents');
-  if (revision !== listRevision || !token) return;
-  documents = data;
-  const doc = data.find(item => item.documentId === documentId)
-    ?? data.find(item => item.state === 'done') ?? data[0];
+async function syncLibraryView() {
   renderDocuments();
+  const visible = library.visibleDocuments(documents);
+  const doc = visible.find(item => item.documentId === documentId)
+    ?? visible.find(item => item.state === 'done') ?? visible[0];
   if (doc) await openDocument(doc);
   else if (documentId !== null) resetView(null);
+}
+
+function fetchLibrary(options, credential) {
+  return Promise.all([request('/documents', options, credential), request('/projects', options, credential)]);
+}
+
+async function refresh() {
+  const revision = ++listRevision;
+  const result = await fetchLibrary();
+  if (revision !== listRevision || !token) return;
+  [documents, projects] = result;
+  await syncLibraryView();
 }
 
 async function poll() {
@@ -415,17 +407,16 @@ async function connect(credential) {
   authRequest?.abort();
   authRequest = new AbortController();
   const signal = authRequest.signal;
-  const data = await request('/documents', { signal }, credential);
+  const result = await fetchLibrary({ signal }, credential);
   if (signal.aborted) return;
   clearTimeout(timer);
   ++listRevision;
   remember(credential);
-  documents = data;
+  [documents, projects] = result;
   resetView(null);
   el('auth-dialog').close();
   el('token').value = '';
-  const first = data.find(doc => doc.state === 'done') ?? data[0];
-  if (first) await openDocument(first);
+  await syncLibraryView();
   clearTimeout(timer);
   if (token === credential) timer = setTimeout(poll, 1500);
 }
@@ -458,8 +449,10 @@ async function uploadFile(file, analysisFocus = '') {
   if (uploading) throw new Error('진행 중인 업로드가 끝나면 다시 시도하세요.');
   const credential = token;
   const signal = viewRequest.signal;
+  const projectId = library.projectId();
   const body = new FormData();
   body.append('file', file);
+  if (projectId) body.append('projectId', projectId);
   if (analysisFocus) body.append('analysisFocus', analysisFocus);
   uploading = true;
   el('upload').disabled = true;
@@ -473,12 +466,13 @@ async function uploadFile(file, analysisFocus = '') {
     const paper = {
       documentId: result.documentId, jobId: result.jobId, title: file.name,
       type: file.name.split('.').pop().toLowerCase(), state: 'uploaded',
+      projectId,
     };
     documents = [paper, ...documents.filter(doc => doc.documentId !== paper.documentId)];
-    if (!signal.aborted) await openDocument(paper);
+    if (!signal.aborted && library.visibleDocuments([paper]).length) await openDocument(paper);
     else renderDocuments();
     clearTimeout(timer);
-    if (credential === token) timer = setTimeout(poll, 1000);
+    if (credential === token) timer = setTimeout(poll, 0);
   } finally {
     uploading = false;
     el('upload').disabled = false;
@@ -500,6 +494,10 @@ async function upload(file) {
 const composer = createComposer({
   request, upload: uploadFile, requireLogin, displayError,
   openChat: () => setPanel('chat'),
+});
+
+const library = createLibrary({
+  request, refresh, openDocument, onScopeChange: syncLibraryView, requireLogin, states, displayError,
 });
 
 el('upload').addEventListener('click', () => el('file').click());
@@ -536,28 +534,36 @@ el('note-form').addEventListener('submit', async event => {
   if (el('save-note').disabled) return;
   const credential = token;
   const signal = viewRequest.signal;
+  const projectId = library.projectId();
   el('save-note').disabled = el('cancel-note').disabled = true;
   el('note-title').readOnly = el('note-body').readOnly = true;
   message('note-error', '');
   try {
     const note = await request('/notes', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, body }),
+      body: JSON.stringify({ title, body, projectId }),
     });
     if (credential !== token) return;
     el('note-form').reset();
     el('note-dialog').close();
     // Saving already succeeded. Publish that result in this tab even if the next poll fails.
     ++listRevision;
-    const item = { documentId: note.documentId, title: note.title, type: 'note', jobId: null, state: null };
+    const item = {
+      documentId: note.documentId, title: note.title, type: 'note', jobId: null, state: null,
+      projectId,
+    };
     documents = [item, ...documents.filter(doc => doc.documentId !== item.documentId)];
-    if (!signal.aborted) {
+    if (!signal.aborted && library.visibleDocuments([item]).length) {
       resetView(note.documentId);
       el('note-content').textContent = note.body;
       loadedNoteId = note.documentId;
       await syncDocument(item);
     } else {
       renderDocuments();
+    }
+    if (credential === token) {
+      clearTimeout(timer);
+      timer = setTimeout(poll, 0);
     }
   } catch (error) {
     message('note-error', displayError(error));

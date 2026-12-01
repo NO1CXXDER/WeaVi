@@ -34,8 +34,22 @@
           <small>PDF · MD · TXT 파일을 여기로 드래그</small>
         </div>
         <p id="upload-feedback" role="status" class="feedback"></p>
+        <nav class="library-group" aria-labelledby="projects-heading">
+          <div class="library-heading">
+            <h2 id="projects-heading">프로젝트</h2>
+            <button id="project-new" class="library-action" type="button" aria-haspopup="dialog" title="새 프로젝트" aria-label="새 프로젝트">+</button>
+          </div>
+          <div id="project-list"></div>
+        </nav>
+        <p id="library-feedback" class="feedback" role="status"></p>
         <details class="library-group" open>
-          <summary>문서 보관함 <span id="doc-count" class="count">0</span></summary>
+          <summary><span id="library-scope-title">전체 문서</span> <span id="doc-count" class="count">0</span></summary>
+          <div class="library-sort">
+            <select id="document-sort" aria-label="문서 생성일 정렬">
+              <option value="newest">최신순</option>
+              <option value="oldest">오래된순</option>
+            </select>
+          </div>
           <div id="documents" class="document-list" aria-label="내 문서"></div>
         </details>
         <details id="node-library" class="library-group list-section" open>
@@ -212,6 +226,26 @@
       </section>
     </main>
 
+    <dialog id="library-dialog" aria-labelledby="library-dialog-title">
+      <form id="library-form">
+        <h2 id="library-dialog-title">새 프로젝트</h2>
+        <div id="project-name-field">
+          <label for="project-name">프로젝트 이름</label>
+          <input id="project-name" type="text" maxlength="200" autocomplete="off" />
+        </div>
+        <div id="project-move-field" hidden>
+          <label for="project-destination">이동할 프로젝트</label>
+          <select id="project-destination"></select>
+        </div>
+        <p id="project-delete-message" hidden></p>
+        <p id="library-error" class="feedback" role="alert"></p>
+        <div class="dialog-actions">
+          <button id="project-delete" type="button" class="quiet" hidden>프로젝트 삭제</button>
+          <button id="library-cancel" type="button" class="quiet">취소</button>
+          <button id="library-save" type="submit" class="primary">만들기</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="note-dialog" aria-labelledby="note-heading">
       <form id="note-form">
         <h2 id="note-heading">노트 작성</h2>
