@@ -23,8 +23,8 @@ from .exports import document_summary, markdown_export
 from .graph_store import get_graph, get_node, retry_job
 from .parsing import InvalidUpload, ParseFailure, parse_upload
 from .storage import (
-    check_storage, data_directory, get_job, get_note, initialize_storage, list_documents,
-    register_upload, save_note,
+    check_storage, create_project, data_directory, delete_project, get_job, get_note, initialize_storage,
+    list_documents, list_projects, move_document, register_upload, rename_project, save_note,
 )
 
 
@@ -67,7 +67,9 @@ def require_token(credentials: Annotated[HTTPAuthorizationCredentials | None,
 api = APIRouter(prefix="/api", dependencies=[Depends(require_token)])
 
 
-def save_upload(directory: Path, filename: str, stream: BinaryIO, analysis_focus: str = "") -> dict:
+def save_upload(
+    directory: Path, filename: str, stream: BinaryIO, analysis_focus: str = "", project_id: str | None = None
+) -> dict:
     title = filename.replace("\\", "/").rsplit("/", 1)[-1]
     kind = Path(title).suffix.lower().lstrip(".")
     if kind not in {"pdf", "md", "txt"}:
@@ -80,8 +82,8 @@ def save_upload(directory: Path, filename: str, stream: BinaryIO, analysis_focus
     except InvalidUpload as error:
         raise HTTPException(422, str(error)) from error
     except ParseFailure as error:
-        return register_upload(directory, title, kind, content, [], str(error), analysis_focus)
-    return register_upload(directory, title, kind, content, pages, None, analysis_focus)
+        return register_upload(directory, title, kind, content, [], str(error), analysis_focus, project_id)
+    return register_upload(directory, title, kind, content, pages, None, analysis_focus, project_id)
 
 
 async def bounded_body(request: Request, limit: int | None = None):
@@ -99,7 +101,8 @@ async def bounded_body(request: Request, limit: int | None = None):
     "required": True, "content": {"multipart/form-data": {"schema": {
         "type": "object", "required": ["file"],
         "properties": {"file": {"type": "string", "format": "binary"},
-                       "analysisFocus": {"type": "string", "maxLength": MAX_PROMPT_CHARS}},
+                       "analysisFocus": {"type": "string", "maxLength": MAX_PROMPT_CHARS},
+                       "projectId": {"type": "string"}},
     }}},
 }})
 async def upload_document(request: Request) -> dict:
@@ -108,7 +111,7 @@ async def upload_document(request: Request) -> dict:
         raise HTTPException(415, "Expected a multipart/form-data upload.")
 
     try:
-        form = await MultiPartParser(request.headers, bounded_body(request), max_files=1, max_fields=1).parse()
+        form = await MultiPartParser(request.headers, bounded_body(request), max_files=1, max_fields=2).parse()
     except (MultiPartException, MultipartParseError, ValueError) as error:
         raise HTTPException(400, "Invalid multipart upload.") from error
     try:
@@ -116,14 +119,19 @@ async def upload_document(request: Request) -> dict:
         if not isinstance(upload, UploadFile) or not upload.filename:
             raise HTTPException(422, "Supply a file in the 'file' field.")
         focus = form.get("analysisFocus", "")
-        if set(form.keys()) - {"file", "analysisFocus"} or not isinstance(focus, str):
-            raise HTTPException(422, "Unexpected multipart field.")
+        project_id = form.get("projectId")
+        if (set(form.keys()) - {"file", "analysisFocus", "projectId"} or
+                len(form.multi_items()) != len(form) or not isinstance(focus, str) or
+                (project_id is not None and not isinstance(project_id, str))):
+            raise HTTPException(422, "Unexpected or duplicate multipart field.")
         if len(focus) > MAX_PROMPT_CHARS:
             raise HTTPException(422, "Analysis focus must be 2000 characters or fewer.")
         return await asyncio.get_running_loop().run_in_executor(
             request.app.state.upload_executor, save_upload,
-            request.app.state.data_dir, upload.filename, upload.file, focus.strip(),
+            request.app.state.data_dir, upload.filename, upload.file, focus.strip(), project_id,
         )
+    except KeyError as error:
+        raise HTTPException(404, "Unknown project.") from error
     finally:
         await form.close()
 
@@ -131,6 +139,15 @@ async def upload_document(request: Request) -> dict:
 class NoteInput(BaseModel):
     title: StrictStr
     body: StrictStr
+    projectId: StrictStr | None = None
+
+
+class ProjectInput(BaseModel):
+    name: StrictStr
+
+
+class ProjectAssignment(BaseModel):
+    projectId: StrictStr | None
 
 
 class QuestionInput(BaseModel):
@@ -149,19 +166,67 @@ async def read_json(request: Request, model: type[BaseModel], *, limit: int | No
         raise HTTPException(422, "Supply valid UTF-8 JSON with the required text fields.") from error
 
 
-@api.post("/notes", status_code=201, openapi_extra={"requestBody": {
-    "required": True, "content": {"application/json": {"schema": NoteInput.model_json_schema()}},
-}})
-async def create_note(request: Request) -> dict:
-    note = await read_json(request, NoteInput)
-    title = note.title.strip()
+def json_request(model: type[BaseModel]) -> dict:
+    return {"requestBody": {"required": True, "content": {"application/json": {"schema": model.model_json_schema()}}}}
+
+
+def checked_title(value: str) -> str:
+    title = value.strip()
     if not title or len(title) > 200 or len(title.splitlines()) != 1 or any(ord(c) < 32 for c in title):
         raise HTTPException(422, "Supply a single-line title of 1 to 200 characters.")
+    return title
+
+
+@api.get("/projects")
+def projects(request: Request) -> list[dict]:
+    return list_projects(request.app.state.data_dir)
+
+
+@api.post("/projects", status_code=201, openapi_extra=json_request(ProjectInput))
+async def new_project(request: Request) -> dict:
+    payload = await read_json(request, ProjectInput, limit=REQUEST_OVERHEAD_BYTES)
+    return await run_in_threadpool(create_project, request.app.state.data_dir, checked_title(payload.name))
+
+
+@api.patch("/projects/{project_id}", openapi_extra=json_request(ProjectInput))
+async def change_project_name(request: Request, project_id: str) -> dict:
+    payload = await read_json(request, ProjectInput, limit=REQUEST_OVERHEAD_BYTES)
+    try:
+        return await run_in_threadpool(rename_project, request.app.state.data_dir, project_id, checked_title(payload.name))
+    except KeyError as error:
+        raise HTTPException(404, "Unknown project.") from error
+
+
+@api.delete("/projects/{project_id}", status_code=204, response_class=Response)
+def remove_project(request: Request, project_id: str) -> Response:
+    try:
+        delete_project(request.app.state.data_dir, project_id)
+    except KeyError as error:
+        raise HTTPException(404, "Unknown project.") from error
+    return Response(status_code=204)
+
+
+@api.patch("/documents/{document_id}/project", openapi_extra=json_request(ProjectAssignment))
+async def assign_project(request: Request, document_id: str) -> dict:
+    payload = await read_json(request, ProjectAssignment, limit=REQUEST_OVERHEAD_BYTES)
+    try:
+        return await run_in_threadpool(move_document, request.app.state.data_dir, document_id, payload.projectId)
+    except KeyError as error:
+        raise HTTPException(404, "Unknown document or project.") from error
+
+
+@api.post("/notes", status_code=201, openapi_extra=json_request(NoteInput))
+async def create_note(request: Request) -> dict:
+    note = await read_json(request, NoteInput)
+    title = checked_title(note.title)
     if not note.body.strip():
         raise HTTPException(422, "The note body is empty.")
     if len(note.body.encode("utf-8")) > MAX_UPLOAD_BYTES:
         raise HTTPException(413, "Note exceeds the size limit.")
-    return await run_in_threadpool(save_note, request.app.state.data_dir, title, note.body)
+    try:
+        return await run_in_threadpool(save_note, request.app.state.data_dir, title, note.body, note.projectId)
+    except KeyError as error:
+        raise HTTPException(404, "Unknown project.") from error
 
 
 @api.get("/notes/{document_id}")
@@ -172,9 +237,7 @@ def read_note(request: Request, document_id: str) -> dict:
     return note
 
 
-@api.post("/documents/{document_id}/questions", status_code=202, openapi_extra={"requestBody": {
-    "required": True, "content": {"application/json": {"schema": QuestionInput.model_json_schema()}},
-}})
+@api.post("/documents/{document_id}/questions", status_code=202, openapi_extra=json_request(QuestionInput))
 async def ask_question(request: Request, document_id: str) -> dict:
     # Leave space for a Unicode prompt encoded as JSON escape sequences.
     question = await read_json(request, QuestionInput, limit=REQUEST_OVERHEAD_BYTES)

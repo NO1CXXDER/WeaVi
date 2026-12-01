@@ -46,6 +46,15 @@ def initialize_storage(directory: Path) -> None:
         connection.execute("BEGIN IMMEDIATE")
         connection.execute(
             """
+            CREATE TABLE IF NOT EXISTS projects (
+                id TEXT PRIMARY KEY NOT NULL,
+                name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 200),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+        connection.execute(
+            """
             CREATE TABLE IF NOT EXISTS documents (
                 id TEXT PRIMARY KEY NOT NULL,
                 title TEXT NOT NULL,
@@ -55,6 +64,11 @@ def initialize_storage(directory: Path) -> None:
             )
             """
         )
+        if "project_id" not in {row["name"] for row in connection.execute("PRAGMA table_info(documents)")}:
+            connection.execute(
+                "ALTER TABLE documents ADD COLUMN project_id TEXT REFERENCES projects(id) ON DELETE SET NULL"
+            )
+        connection.execute("CREATE INDEX IF NOT EXISTS documents_project ON documents(project_id)")
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS jobs (
@@ -140,7 +154,7 @@ def check_storage(directory: Path) -> None:
 
 @contextmanager
 def _new_document(
-    directory: Path, title: str, kind: str, content: bytes
+    directory: Path, title: str, kind: str, content: bytes, project_id: str | None = None
 ) -> Iterator[tuple[sqlite3.Connection, str]]:
     """Commit the original file and all document-specific rows together."""
     document_id = str(uuid4())
@@ -149,9 +163,10 @@ def _new_document(
     pending = final.with_name(f".{document_id}.pending")
     with closing(_connect(directory)) as connection, connection:
         connection.execute("BEGIN IMMEDIATE")
+        _require_project(connection, project_id)
         connection.execute(
-            "INSERT INTO documents (id, title, type, stored_path) VALUES (?, ?, ?, ?)",
-            (document_id, title, kind, relative_path),
+            "INSERT INTO documents (id, title, type, stored_path, project_id) VALUES (?, ?, ?, ?, ?)",
+            (document_id, title, kind, relative_path, project_id),
         )
         yield connection, document_id
         with pending.open("xb") as stream:
@@ -175,11 +190,11 @@ def _new_document(
 
 def register_upload(
     directory: Path, title: str, kind: str, content: bytes, pages: list[str], error: str | None,
-    analysis_focus: str = "",
+    analysis_focus: str = "", project_id: str | None = None,
 ) -> dict[str, str]:
     job_id = str(uuid4())
     state, attempts = ("uploaded", 0) if error is None else ("failed", 1)
-    with _new_document(directory, title, kind, content) as (connection, document_id):
+    with _new_document(directory, title, kind, content, project_id) as (connection, document_id):
         connection.executemany(
             "INSERT INTO document_pages (document_id, page_number, text) VALUES (?, ?, ?)",
             ((document_id, number, text) for number, text in enumerate(pages, start=1)),
@@ -191,8 +206,8 @@ def register_upload(
     return {"documentId": document_id, "jobId": job_id}
 
 
-def save_note(directory: Path, title: str, body: str) -> dict[str, str]:
-    with _new_document(directory, title, "note", body.encode("utf-8")) as (_, document_id):
+def save_note(directory: Path, title: str, body: str, project_id: str | None = None) -> dict[str, str]:
+    with _new_document(directory, title, "note", body.encode("utf-8"), project_id) as (_, document_id):
         return {"documentId": document_id, "title": title, "body": body}
 
 
@@ -209,11 +224,62 @@ def get_note(directory: Path, document_id: str) -> dict[str, str] | None:
     return {"documentId": document_id, "title": row["title"], "body": path.read_bytes().decode("utf-8")}
 
 
+PROJECT_FIELDS = "id AS projectId, name, strftime('%Y-%m-%dT%H:%M:%SZ', created_at) AS createdAt"
+
+
+def _require_project(connection: sqlite3.Connection, project_id: str | None) -> None:
+    if project_id is not None:
+        if connection.execute("SELECT 1 FROM projects WHERE id = ?", (project_id,)).fetchone() is None:
+            raise KeyError(project_id)
+
+
+def list_projects(directory: Path) -> list[dict]:
+    with closing(_connect(directory)) as connection:
+        rows = connection.execute(f"SELECT {PROJECT_FIELDS} FROM projects ORDER BY created_at DESC, rowid DESC")
+        return [dict(row) for row in rows]
+
+
+def create_project(directory: Path, name: str) -> dict:
+    with closing(_connect(directory)) as connection, connection:
+        row = connection.execute(
+            f"INSERT INTO projects (id, name) VALUES (?, ?) RETURNING {PROJECT_FIELDS}", (str(uuid4()), name),
+        ).fetchone()
+        return dict(row)
+
+
+def rename_project(directory: Path, project_id: str, name: str) -> dict:
+    with closing(_connect(directory)) as connection, connection:
+        row = connection.execute(
+            f"UPDATE projects SET name = ? WHERE id = ? RETURNING {PROJECT_FIELDS}", (name, project_id),
+        ).fetchone()
+        if row is None:
+            raise KeyError(project_id)
+        return dict(row)
+
+
+def delete_project(directory: Path, project_id: str) -> None:
+    with closing(_connect(directory)) as connection, connection:
+        if not connection.execute("DELETE FROM projects WHERE id = ?", (project_id,)).rowcount:
+            raise KeyError(project_id)
+
+
+def move_document(directory: Path, document_id: str, project_id: str | None) -> dict:
+    with closing(_connect(directory)) as connection, connection:
+        connection.execute("BEGIN IMMEDIATE")
+        _require_project(connection, project_id)
+        if not connection.execute(
+            "UPDATE documents SET project_id = ? WHERE id = ?", (project_id, document_id)
+        ).rowcount:
+            raise KeyError(document_id)
+        return {"documentId": document_id, "projectId": project_id}
+
+
 def list_documents(directory: Path) -> list[dict]:
     with closing(_connect(directory)) as connection:
         rows = connection.execute(
             """
-            SELECT documents.id AS documentId, title, type, jobs.id AS jobId, state
+            SELECT documents.id AS documentId, title, type, jobs.id AS jobId, state, project_id AS projectId,
+                   strftime('%Y-%m-%dT%H:%M:%SZ', documents.created_at) AS createdAt
             FROM documents LEFT JOIN jobs ON jobs.document_id = documents.id
             ORDER BY documents.created_at DESC, documents.rowid DESC
             """

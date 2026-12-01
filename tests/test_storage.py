@@ -1,4 +1,5 @@
 from contextlib import closing
+from datetime import datetime, timedelta
 from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
@@ -57,9 +58,13 @@ class UploadStorageTests(unittest.TestCase):
         self.assertEqual(str(UUID(document_id)), document_id)
         self.assertEqual((self.uploads / document_id).read_bytes(), b"original")
         initialize_storage(self.directory)
-        self.assertEqual(list_documents(self.directory), [
-            {"documentId": document_id, "title": "paper.pdf", "type": "pdf", "jobId": job_id, "state": "uploaded"}
-        ])
+        document, = list_documents(self.directory)
+        created_at = datetime.fromisoformat(document.pop("createdAt"))
+        self.assertEqual(created_at.utcoffset(), timedelta(0))
+        self.assertEqual(document, {
+            "documentId": document_id, "title": "paper.pdf", "type": "pdf",
+            "jobId": job_id, "state": "uploaded", "projectId": None,
+        })
         self.assertEqual(get_job(self.directory, job_id), {
             **ids, "state": "uploaded", "error": None, "attempts": 0,
         })

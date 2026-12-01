@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -21,9 +22,13 @@ class NoteStorageTests(unittest.TestCase):
         initialize_storage(self.directory)
         self.assertEqual(get_note(self.directory, document_id), saved)
         self.assertEqual((self.directory / "uploads" / document_id).read_bytes(), body.encode("utf-8"))
-        self.assertEqual(list_documents(self.directory), [{
-            "documentId": document_id, "title": title, "type": "note", "jobId": None, "state": None,
-        }])
+        document, = list_documents(self.directory)
+        created_at = datetime.fromisoformat(document.pop("createdAt"))
+        self.assertEqual(created_at.utcoffset(), timedelta(0))
+        self.assertEqual(document, {
+            "documentId": document_id, "title": title, "type": "note",
+            "jobId": None, "state": None, "projectId": None,
+        })
         self.assertIsNone(claim_next(self.directory))
         self.assertEqual(get_graph(self.directory, document_id), {
             "documentId": document_id, "nodes": [], "edges": [],
