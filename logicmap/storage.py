@@ -108,6 +108,24 @@ def initialize_storage(directory: Path) -> None:
             )
             """
         )
+        # This column is added under the existing startup writer lock on older volumes.
+        if "analysis_focus" not in {row["name"] for row in connection.execute("PRAGMA table_info(jobs)")}:
+            connection.execute("ALTER TABLE jobs ADD COLUMN analysis_focus TEXT NOT NULL DEFAULT ''")
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS questions (
+                id TEXT PRIMARY KEY NOT NULL,
+                document_id TEXT NOT NULL REFERENCES documents(id),
+                prompt TEXT NOT NULL,
+                state TEXT NOT NULL CHECK (state IN ('queued', 'running', 'done', 'failed')),
+                answer TEXT,
+                sources TEXT NOT NULL DEFAULT '[]',
+                error TEXT
+            )
+            """
+        )
+        connection.execute("CREATE INDEX IF NOT EXISTS questions_document ON questions(document_id)")
+        connection.execute("CREATE INDEX IF NOT EXISTS questions_queue ON questions(state)")
         _recover_uploads(connection, uploads)
 
 
@@ -156,7 +174,8 @@ def _new_document(
 
 
 def register_upload(
-    directory: Path, title: str, kind: str, content: bytes, pages: list[str], error: str | None
+    directory: Path, title: str, kind: str, content: bytes, pages: list[str], error: str | None,
+    analysis_focus: str = "",
 ) -> dict[str, str]:
     job_id = str(uuid4())
     state, attempts = ("uploaded", 0) if error is None else ("failed", 1)
@@ -166,8 +185,8 @@ def register_upload(
             ((document_id, number, text) for number, text in enumerate(pages, start=1)),
         )
         connection.execute(
-            "INSERT INTO jobs (id, document_id, state, error, attempts) VALUES (?, ?, ?, ?, ?)",
-            (job_id, document_id, state, error, attempts),
+            "INSERT INTO jobs (id, document_id, state, error, attempts, analysis_focus) VALUES (?, ?, ?, ?, ?, ?)",
+            (job_id, document_id, state, error, attempts, analysis_focus),
         )
     return {"documentId": document_id, "jobId": job_id}
 

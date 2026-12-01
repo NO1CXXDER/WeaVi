@@ -18,6 +18,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 
+from . import question_store
 from .exports import document_summary, markdown_export
 from .graph_store import get_graph, get_node, retry_job
 from .parsing import InvalidUpload, ParseFailure, parse_upload
@@ -29,6 +30,7 @@ from .storage import (
 
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 REQUEST_OVERHEAD_BYTES = 64 * 1024
+MAX_PROMPT_CHARS = 2000
 
 
 @asynccontextmanager
@@ -65,7 +67,7 @@ def require_token(credentials: Annotated[HTTPAuthorizationCredentials | None,
 api = APIRouter(prefix="/api", dependencies=[Depends(require_token)])
 
 
-def save_upload(directory: Path, filename: str, stream: BinaryIO) -> dict:
+def save_upload(directory: Path, filename: str, stream: BinaryIO, analysis_focus: str = "") -> dict:
     title = filename.replace("\\", "/").rsplit("/", 1)[-1]
     kind = Path(title).suffix.lower().lstrip(".")
     if kind not in {"pdf", "md", "txt"}:
@@ -78,15 +80,17 @@ def save_upload(directory: Path, filename: str, stream: BinaryIO) -> dict:
     except InvalidUpload as error:
         raise HTTPException(422, str(error)) from error
     except ParseFailure as error:
-        return register_upload(directory, title, kind, content, [], str(error))
-    return register_upload(directory, title, kind, content, pages, None)
+        return register_upload(directory, title, kind, content, [], str(error), analysis_focus)
+    return register_upload(directory, title, kind, content, pages, None, analysis_focus)
 
 
-async def bounded_body(request: Request):
+async def bounded_body(request: Request, limit: int | None = None):
+    if limit is None:
+        limit = MAX_UPLOAD_BYTES + REQUEST_OVERHEAD_BYTES
     received = 0
     async for chunk in request.stream():
         received += len(chunk)
-        if received > MAX_UPLOAD_BYTES + REQUEST_OVERHEAD_BYTES:
+        if received > limit:
             raise HTTPException(413, "Request exceeds the size limit.")
         yield chunk
 
@@ -94,7 +98,8 @@ async def bounded_body(request: Request):
 @api.post("/documents", status_code=201, openapi_extra={"requestBody": {
     "required": True, "content": {"multipart/form-data": {"schema": {
         "type": "object", "required": ["file"],
-        "properties": {"file": {"type": "string", "format": "binary"}},
+        "properties": {"file": {"type": "string", "format": "binary"},
+                       "analysisFocus": {"type": "string", "maxLength": MAX_PROMPT_CHARS}},
     }}},
 }})
 async def upload_document(request: Request) -> dict:
@@ -103,16 +108,21 @@ async def upload_document(request: Request) -> dict:
         raise HTTPException(415, "Expected a multipart/form-data upload.")
 
     try:
-        form = await MultiPartParser(request.headers, bounded_body(request), max_files=1, max_fields=0).parse()
+        form = await MultiPartParser(request.headers, bounded_body(request), max_files=1, max_fields=1).parse()
     except (MultiPartException, MultipartParseError, ValueError) as error:
         raise HTTPException(400, "Invalid multipart upload.") from error
     try:
         upload = form.get("file")
         if not isinstance(upload, UploadFile) or not upload.filename:
             raise HTTPException(422, "Supply a file in the 'file' field.")
+        focus = form.get("analysisFocus", "")
+        if set(form.keys()) - {"file", "analysisFocus"} or not isinstance(focus, str):
+            raise HTTPException(422, "Unexpected multipart field.")
+        if len(focus) > MAX_PROMPT_CHARS:
+            raise HTTPException(422, "Analysis focus must be 2000 characters or fewer.")
         return await asyncio.get_running_loop().run_in_executor(
             request.app.state.upload_executor, save_upload,
-            request.app.state.data_dir, upload.filename, upload.file,
+            request.app.state.data_dir, upload.filename, upload.file, focus.strip(),
         )
     finally:
         await form.close()
@@ -123,19 +133,27 @@ class NoteInput(BaseModel):
     body: StrictStr
 
 
+class QuestionInput(BaseModel):
+    prompt: StrictStr
+
+
+async def read_json(request: Request, model: type[BaseModel], *, limit: int | None = None):
+    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+        raise HTTPException(415, "Expected an application/json request.")
+    raw = bytearray()
+    async for chunk in bounded_body(request, limit):
+        raw.extend(chunk)
+    try:
+        return model.model_validate_json(raw)
+    except ValidationError as error:
+        raise HTTPException(422, "Supply valid UTF-8 JSON with the required text fields.") from error
+
+
 @api.post("/notes", status_code=201, openapi_extra={"requestBody": {
     "required": True, "content": {"application/json": {"schema": NoteInput.model_json_schema()}},
 }})
 async def create_note(request: Request) -> dict:
-    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
-        raise HTTPException(415, "Expected an application/json note.")
-    raw = bytearray()
-    async for chunk in bounded_body(request):
-        raw.extend(chunk)
-    try:
-        note = NoteInput.model_validate_json(raw)
-    except ValidationError as error:
-        raise HTTPException(422, "Supply a UTF-8 title and body as JSON strings.") from error
+    note = await read_json(request, NoteInput)
     title = note.title.strip()
     if not title or len(title) > 200 or len(title.splitlines()) != 1 or any(ord(c) < 32 for c in title):
         raise HTTPException(422, "Supply a single-line title of 1 to 200 characters.")
@@ -152,6 +170,39 @@ def read_note(request: Request, document_id: str) -> dict:
     if note is None:
         raise HTTPException(404, "Unknown note.")
     return note
+
+
+@api.post("/documents/{document_id}/questions", status_code=202, openapi_extra={"requestBody": {
+    "required": True, "content": {"application/json": {"schema": QuestionInput.model_json_schema()}},
+}})
+async def ask_question(request: Request, document_id: str) -> dict:
+    # Leave space for a Unicode prompt encoded as JSON escape sequences.
+    question = await read_json(request, QuestionInput, limit=REQUEST_OVERHEAD_BYTES)
+    prompt = question.prompt.strip()
+    if not prompt or len(question.prompt) > MAX_PROMPT_CHARS:
+        raise HTTPException(422, "Supply a question of 1 to 2000 characters.")
+    try:
+        return await run_in_threadpool(question_store.enqueue, request.app.state.data_dir, document_id, prompt)
+    except KeyError as error:
+        raise HTTPException(404, "Unknown document.") from error
+    except ValueError as error:
+        raise HTTPException(409, str(error)) from error
+
+
+@api.get("/documents/{document_id}/questions")
+def recent_questions(request: Request, document_id: str) -> list[dict]:
+    try:
+        return question_store.recent(request.app.state.data_dir, document_id)
+    except KeyError as error:
+        raise HTTPException(404, "Unknown document.") from error
+
+
+@api.get("/documents/{document_id}/questions/{question_id}")
+def read_question(request: Request, document_id: str, question_id: str) -> dict:
+    question = question_store.get(request.app.state.data_dir, document_id, question_id)
+    if question is None:
+        raise HTTPException(404, "Unknown question.")
+    return question
 
 
 @api.get("/documents/{document_id}/summary")

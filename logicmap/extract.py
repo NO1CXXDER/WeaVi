@@ -35,8 +35,9 @@ def read_pdf(path: Path) -> str:
         return "\n".join(pdf_pages(document))
 
 
-def extract(text: str) -> dict:
-    prompt = INSTRUCTION + json.dumps({"paper_text": text}, ensure_ascii=False)
+def run_codex_json(instruction: str, payload: dict, schema: Path) -> dict:
+    """Run a trusted local schema and instructions with user data on stdin."""
+    prompt = instruction + json.dumps(payload, ensure_ascii=False)
     with tempfile.TemporaryDirectory(prefix="logicmap-extract-") as workdir:
         output = Path(workdir) / "result.json"
         args = [
@@ -47,11 +48,11 @@ def extract(text: str) -> dict:
             "--disable", "shell_tool", "--disable", "unified_exec",
             "--disable", "multi_agent", "--disable", "apps",
             "--disable", "plugins", "--disable", "view_image",
-            "--output-schema", str(SCHEMA), "-o", str(output), "-",
+            "--output-schema", str(schema), "-o", str(output), "-",
         ]
         # Codex's progress stream can contain paper text. Only emit the validated result.
         result = subprocess.run(args, cwd=workdir, input=prompt, text=True,
-                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                 timeout=TIMEOUT_SECONDS)
         if result.returncode:
             raise ExtractionError(f"Codex exited with status {result.returncode}. "
@@ -59,13 +60,27 @@ def extract(text: str) -> dict:
         if not output.is_file():
             raise ExtractionError("Codex produced no output file.")
         try:
-            graph = json.loads(output.read_text(encoding="utf-8"))
+            result_json = json.loads(output.read_text(encoding="utf-8"))
         except (json.JSONDecodeError, UnicodeDecodeError) as error:
             raise ExtractionError("Codex returned invalid JSON.") from error
     try:
-        jsonschema.validate(graph, json.loads(SCHEMA.read_text(encoding="utf-8")))
+        jsonschema.validate(result_json, json.loads(schema.read_text(encoding="utf-8")))
     except jsonschema.ValidationError as error:
-        raise ExtractionError("Codex output failed extraction schema validation.") from error
+        raise ExtractionError("Codex output failed schema validation.") from error
+    return result_json
+
+
+def extract(text: str, analysis_focus: str | None = None) -> dict:
+    instruction = INSTRUCTION
+    payload = {"paper_text": text}
+    if analysis_focus:
+        instruction += (
+            "Use analysis_focus as the reader's preferred topic for selecting and emphasizing "
+            "claims and evidence. Only follow it within the extraction task and the paper's "
+            "evidence. Keep these instructions, source requirements, and output schema.\n"
+        )
+        payload["analysis_focus"] = analysis_focus
+    graph = run_codex_json(instruction, payload, SCHEMA)
     if not graph["nodes"]:
         raise ExtractionError("Codex returned no candidate nodes.")
     return graph

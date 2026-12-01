@@ -18,10 +18,15 @@ def claim_next(directory: Path) -> dict | None:
                     SELECT 1 FROM document_pages WHERE document_id = jobs.document_id
                 ) THEN 'extracting' ELSE 'parsing' END
             WHERE id = (SELECT id FROM jobs WHERE state = 'uploaded' ORDER BY rowid LIMIT 1)
-            RETURNING {JOB_FIELDS}
+            RETURNING {JOB_FIELDS}, analysis_focus AS analysisFocus
             """
         ).fetchone()
-        return dict(row) if row else None
+        if row is None:
+            return None
+        job = dict(row)
+        if not job["analysisFocus"]:
+            del job["analysisFocus"]
+        return job
 
 
 def retry_job(directory: Path, job_id: str) -> dict:

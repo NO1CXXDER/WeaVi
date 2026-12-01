@@ -1,4 +1,4 @@
-"""Process queued LogicMap extractions one at a time."""
+"""Process document extractions and questions under one Codex login lock."""
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -10,10 +10,11 @@ import sqlite3
 import subprocess
 import time
 
-from . import graph_store
+from . import graph_store, question_store
 from .anchors import validate_graph
 from .extract import ExtractionError, extract
 from .parsing import InvalidUpload, ParseFailure, parse_upload
+from .qa import answer_question
 from .storage import data_directory, initialize_storage
 
 
@@ -30,7 +31,7 @@ def worker_lock(directory: Path) -> Iterator[None]:
         yield
 
 
-def process_next(directory: Path, extractor: Callable[[str], dict] = extract) -> bool:
+def process_next(directory: Path, extractor: Callable[..., dict] = extract) -> bool:
     job = graph_store.claim_next(directory)
     if job is None:
         return False
@@ -48,7 +49,9 @@ def process_next(directory: Path, extractor: Callable[[str], dict] = extract) ->
             graph_store.start_extraction(directory, job)
 
         failure = "Codex extraction failed. Check CLI login, connectivity and JSON output."
-        raw = extractor("\n".join(pages))
+        text = "\n".join(pages)
+        focus = job.get("analysisFocus")
+        raw = extractor(text, focus) if focus else extractor(text)
         candidates = len(raw["nodes"])
         failure = "No usable graph with verified source anchors."
         graph = validate_graph(raw, pages)
@@ -71,6 +74,34 @@ def process_next(directory: Path, extractor: Callable[[str], dict] = extract) ->
     return True
 
 
+def process_question(
+    directory: Path, answerer: Callable[[list[str], str], tuple[str, list[dict]]] = answer_question,
+) -> bool:
+    question = question_store.claim_next(directory)
+    if question is None:
+        return False
+
+    started = time.monotonic()
+    question_id = question["questionId"]
+    failure = "Could not read the saved document."
+    try:
+        pages = graph_store.load_pages(directory, question["documentId"])
+        failure = "Could not generate a verified answer. Check the Codex login and connection."
+        answer, sources = answerer(pages, question["prompt"])
+        failure = "Could not save the answer."
+        question_store.finish(directory, question_id, answer, sources)
+        state = "done"
+    except Exception as error:
+        if isinstance(error, subprocess.TimeoutExpired):
+            failure = "Codex question answering timed out."
+        elif isinstance(error, ExtractionError):
+            failure = str(error)
+        question_store.fail(directory, question_id, failure)
+        state = "failed"
+    logger.info("question=%s state=%s elapsed_s=%.2f", question_id, state, time.monotonic() - started)
+    return True
+
+
 def serve(directory: Path) -> None:
     with worker_lock(directory):
         initialize_storage(directory)
@@ -79,8 +110,12 @@ def serve(directory: Path) -> None:
             try:
                 if recover:
                     graph_store.recover_interrupted(directory)
+                    question_store.recover_interrupted(directory)
                     recover = False
-                if process_next(directory):
+                # One turn per queue keeps a burst of uploads or questions from starving the other.
+                extracted = process_next(directory)
+                answered = process_question(directory)
+                if extracted or answered:
                     continue
             except sqlite3.Error:
                 # Claiming a job or marking a failure may itself have hit a DB error.

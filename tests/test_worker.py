@@ -4,9 +4,9 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from logicmap import worker
+from logicmap import question_store, worker
 from logicmap.extract import extract
 from logicmap.storage import get_job, initialize_storage, register_upload
 
@@ -101,6 +101,43 @@ class WorkerTests(unittest.TestCase):
         recovered = get_job(self.directory, job_id)
         self.assertEqual(recovered["state"], "failed")
         self.assertIn("Retry", recovered["error"])
+
+    def test_user_focus_reaches_extractor_and_document_results_are_saved(self):
+        focus = "Explain how the sample size affects the conclusion."
+        ids = register_upload(self.directory, "p.txt", "txt", TEXT.encode(), [TEXT], None, focus)
+        extractor = Mock(return_value=RAW)
+        self.assertTrue(worker.process_next(self.directory, extractor))
+        extractor.assert_called_once_with(TEXT, focus)
+        self.assertEqual(get_job(self.directory, ids["jobId"])["state"], "done")
+
+    def test_question_reads_only_selected_document_and_recovers_after_bad_answer(self):
+        ids = register_upload(self.directory, "p.txt", "txt", TEXT.encode(), [TEXT, "Appendix"], None)
+        register_upload(self.directory, "other.txt", "txt", b"other", ["other"], None)
+        doc_id = ids["documentId"]
+        first = question_store.enqueue(self.directory, doc_id, "Private question")
+        second = question_store.enqueue(self.directory, doc_id, "What does the appendix say?")
+        answerer = Mock(side_effect=[ValueError("Private error"),
+                                     ("Answer", [{"page": 2, "quote": "Appendix"}])])
+        with self.assertLogs("logicmap.worker", "INFO") as logs:
+            self.assertTrue(worker.process_question(self.directory, answerer))
+            self.assertTrue(worker.process_question(self.directory, answerer))
+        failed = question_store.get(self.directory, doc_id, first["questionId"])
+        done = question_store.get(self.directory, doc_id, second["questionId"])
+        self.assertEqual((failed["state"], done["state"]), ("failed", "done"))
+        self.assertEqual(done["sources"], [{"page": 2, "quote": "Appendix"}])
+        answerer.assert_called_with([TEXT, "Appendix"], second["prompt"])
+        self.assertNotIn("Private", failed["error"] + str(logs.output))
+        self.assertFalse(worker.process_question(self.directory, answerer))
+
+    def test_startup_marks_interrupted_questions_failed(self):
+        ids = register_upload(self.directory, "p.txt", "txt", TEXT.encode(), [TEXT], None)
+        record = question_store.enqueue(self.directory, ids["documentId"], "How?")
+        question_store.claim_next(self.directory)
+        with patch("logicmap.worker.process_next", return_value=False), \
+                patch("logicmap.worker.time.sleep", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            worker.serve(self.directory)
+        current = question_store.get(self.directory, ids["documentId"], record["questionId"])
+        self.assertEqual(current["state"], "failed")
 
     def test_single_worker_lock_prevents_double_recovery(self):
         with worker.worker_lock(self.directory):
