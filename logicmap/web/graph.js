@@ -103,16 +103,19 @@ export function createGraph(container, onSelect) {
     for (const node of ranked) {
       const p = project(node);
       if (p.x < 0 || p.x > width || p.y < 0 || p.y > height) continue;
-      const maxWidth = Math.min(width < 500 ? 115 : 160, width - 14);
+      const active = node.id === selected;
+      const maxWidth = Math.min(active ? 240 : (width < 500 ? 115 : 160), width - 14);
       const w = Math.min(maxWidth, node.labelWidth);
-      const x = p.x + w + 12 > width ? p.x - w - 9 : p.x + 9;
-      const y = p.y - 9;
-      if (boxes.some(b => x < b.x+b.w+3 && x+w+3 > b.x && y < b.y+22 && y+22 > b.y)) continue;
+      const h = active ? 40 : 22;
+      const side = p.x + w + 12 > width ? p.x - w - 9 : p.x + 9;
+      const x = Math.max(3, Math.min(width - w - 3, side));
+      const y = Math.max(2, Math.min(height - h, p.y - h / 2));
+      if (boxes.some(b => x < b.x+b.w+3 && x+w+3 > b.x && y < b.y+b.h && y+h > b.y)) continue;
       const button = buttons.get(node.id);
       button.hidden = false;
       button.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
       button.style.maxWidth = `${maxWidth}px`;
-      boxes.push({x, y, w});
+      boxes.push({x, y, w, h});
     }
   }
 
@@ -139,7 +142,7 @@ export function createGraph(container, onSelect) {
       return point;
     });
     const mid = low.add(high).multiplyScalar(.5);
-    const vertical = Math.tan(camera.fov * Math.PI / 360) * .76;
+    const vertical = Math.tan(camera.fov * Math.PI / 360) * .91;
     const horizontal = vertical * container.clientWidth / container.clientHeight;
     let distance = 65;
     for (const p of points) {

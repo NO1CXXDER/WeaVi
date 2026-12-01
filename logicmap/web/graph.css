@@ -49,3 +49,10 @@
   color: #d1dfed;
   font: 500 13px/1.6 system-ui, sans-serif;
 }
+.logicmap-graph .map-label[aria-pressed="true"]:not([hidden]) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
