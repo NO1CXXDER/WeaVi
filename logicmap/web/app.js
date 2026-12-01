@@ -331,11 +331,10 @@ function resetView(id, session = null) {
   el('inspector-toggle').hidden = !hasPaper;
   el('chat-toggle').hidden = !hasPaper;
   resetSourceWidth();
-  el('doc-title').textContent = selected?.title ?? '논문 작업공간';
+  el('doc-title').textContent = selected?.title ?? '문서를 선택하세요';
   el('note-content').textContent = '';
   el('note-reader').hidden = !isNote;
-  el('map-intro').hidden = Boolean(id);
-  el('graph-reader').hidden = !id || isNote;
+  el('graph-reader').hidden = isNote;
   if (hasPaper) setPanel('chat');
   el('node-library').hidden = isNote;
   el('export-md').hidden = !selected;
@@ -578,7 +577,6 @@ el('new-paper-session').addEventListener('click', () => {
 });
 
 el('upload').addEventListener('click', () => el('file').click());
-el('intro-attach').addEventListener('click', () => el('attach').click());
 el('file').addEventListener('change', () => upload(el('file').files[0]));
 el('dropzone').addEventListener('dragover', event => {
   event.preventDefault();
