@@ -117,6 +117,7 @@ export function createComposer({request, upload, requireLogin, displayError, ope
     const activeSession = nextDocument && session?.documentId === nextDocument ? session : null;
     const nextSession = activeSession?.sessionId ?? null;
     nodeLabel = activeSession?.nodeLabel ?? null;
+    el('chat-panel').toggleAttribute('data-node-session', Boolean(nodeLabel));
     el('chat-heading').textContent = activeSession?.title ?? '대화';
     el('chat-heading').title = activeSession?.title ?? '';
     el('chat-empty').textContent = activeSession ? '이 대화의 첫 질문을 입력하세요.' : '아직 이 논문에 대한 질문이 없어요.';

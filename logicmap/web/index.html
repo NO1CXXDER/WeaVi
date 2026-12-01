@@ -44,10 +44,6 @@
           </div>
           <div id="project-list"></div>
         </nav>
-        <nav id="recent-sessions" class="library-group" aria-labelledby="recent-heading" hidden>
-          <div class="library-heading"><h2 id="recent-heading">최근 대화</h2></div>
-          <div id="recent-session-list"></div>
-        </nav>
         <p id="library-feedback" class="feedback" role="status"></p>
         <details class="library-group" open>
           <summary>문서 보관함 <span id="doc-count" class="count">0</span></summary>
@@ -215,6 +211,10 @@
                 <button id="chat-close" class="quiet" type="button" aria-label="대화 패널 닫기" title="대화 패널 닫기">×</button>
               </header>
               <div id="chat-scroll" tabindex="0" role="region" aria-label="논문 대화 내역">
+                <details id="paper-sessions" class="library-group" hidden>
+                  <summary>이 논문의 대화</summary>
+                  <div id="paper-session-list"></div>
+                </details>
                 <p id="chat-empty">아직 이 논문에 대한 질문이 없어요.</p>
                 <section id="answer" aria-label="프롬프트 결과" hidden>
                   <div id="answer-history"></div>

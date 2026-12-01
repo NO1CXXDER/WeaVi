@@ -141,15 +141,15 @@ export function createLibrary({request, refresh, openDocument, openSession, newS
     const key = JSON.stringify([view, sort]);
     if (key === listKey) return;
     listKey = key;
-    const list = el('project-list'), recent = el('recent-session-list'), docs = el('documents');
+    const list = el('project-list'), paperSessions = el('paper-session-list'), docs = el('documents');
     const previous = document.activeElement;
-    const restore = [list, recent, docs].some(container => container.contains(previous));
+    const restore = [list, paperSessions, docs].find(container => container.contains(previous));
     const folders = new Map(projects.map(project => [project.projectId, []]));
-    const unfiled = [];
-    for (const session of sessions) (folders.get(session.projectId) ?? unfiled).push(session);
+    for (const session of sessions) folders.get(session.projectId)?.push(session);
     list.replaceChildren(...projects.map(project => projectFolder(project, folders.get(project.projectId))));
-    recent.replaceChildren(...unfiled.map(sessionRow));
-    el('recent-sessions').hidden = !unfiled.length;
+    const conversations = sessions.filter(s => s.documentId === documentId);
+    paperSessions.replaceChildren(...conversations.map(sessionRow));
+    el('paper-sessions').hidden = !conversations.length;
     const visible = sortedDocuments(documents);
     const titles = new Set(), duplicates = new Set();
     for (const doc of visible) {
@@ -160,7 +160,7 @@ export function createLibrary({request, refresh, openDocument, openSession, newS
     docs.replaceChildren(...visible.map(doc => documentRow(doc, duplicates.has(doc.title))));
     if (!visible.length) docs.append(span('library-empty', '표시할 문서가 없습니다.'));
     if (restore) {
-      const buttons = [list, recent, docs].flatMap(container => [...container.querySelectorAll('button')]);
+      const buttons = [...restore.querySelectorAll('button')];
       const replacement = buttons.find(btn => btn.className === previous.className &&
         (btn.dataset.sessionId ?? btn.dataset.documentId ?? btn.dataset.projectId) ===
         (previous.dataset.sessionId ?? previous.dataset.documentId ?? previous.dataset.projectId));
@@ -183,10 +183,10 @@ export function createLibrary({request, refresh, openDocument, openSession, newS
     el('project-delete').hidden = mode !== 'rename';
     el('project-delete-message').hidden = !deleting;
     if (deleting) el('project-delete-message').textContent =
-      '‘' + target.name + '’ 폴더를 삭제할까요? 이 폴더의 대화는 최근 대화로 이동합니다.';
+      '‘' + target.name + '’ 폴더를 삭제할까요? 대화는 각 논문의 ‘논문 전체 대화’에서 다시 열 수 있습니다.';
     if (chat) {
       const select = el('project-destination');
-      select.replaceChildren(new Option('프로젝트 밖 (최근 대화)', ''), ...view.projects.map(p => new Option(p.name, p.projectId)));
+      select.replaceChildren(new Option('프로젝트 밖', ''), ...view.projects.map(p => new Option(p.name, p.projectId)));
       select.value = target.projectId ?? '';
     }
     if (!dialog.open) dialog.showModal();

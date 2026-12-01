@@ -132,15 +132,6 @@ h1 {
 }
 .header-divider { color: var(--subtle); }
 h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#chat-toggle, #inspector-toggle {
-  position: relative; white-space: nowrap; color: var(--ink-muted); background: transparent;
-}
-#chat-toggle:hover, #inspector-toggle:hover { background: var(--soft); color: var(--ink); }
-#chat-toggle[aria-expanded="true"], #inspector-toggle[aria-expanded="true"] { color: var(--ink); }
-#chat-toggle[aria-expanded="true"]::after, #inspector-toggle[aria-expanded="true"]::after {
-  content: ""; position: absolute; inset: auto 10px 0; height: 2px;
-  border-radius: 2px; background: var(--accent);
-}
 #export-md { white-space: nowrap; }
 #export-md, #export-md[hidden] + #inspector-toggle { margin-left: auto; }
 .status, .kind-pill, .count {
@@ -530,8 +521,10 @@ dialog input, dialog textarea {
 
 .menu-tools { display: grid; gap: 4px; margin-block: 10px; }
 .menu-tools button { width: 100%; margin: 0 !important; text-align: left; padding: 7px 12px; border-radius: 8px; }
-.menu-tools .rail-button { display: block; height: auto; }
-.menu-tools .rail-button span { display: none; }
+.menu-tools .quiet { background: transparent; color: var(--ink); }
+.menu-tools .quiet:hover:enabled, .menu-tools .quiet:focus-visible { background: var(--soft); }
+.menu-tools .quiet[aria-expanded="true"] { color: var(--accent); }
+#chat-panel[data-node-session] #paper-sessions { display: none; }
 #start-actions { position: absolute; inset: 0; display: flex; gap: 12px; justify-content: center; align-items: center; pointer-events: none; }
 #start-actions button { pointer-events: auto; }
 @media (min-width: 834px) {
