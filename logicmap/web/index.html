@@ -8,6 +8,7 @@
     <title>Lovis · 논문 작업공간</title>
     <link rel="icon" type="image/png" sizes="32x32" href="/assets/lovis-icon.png" />
     <link rel="stylesheet" href="/assets/workspace.css" />
+    <link rel="stylesheet" href="/assets/graph.css" />
     <script type="module" src="/assets/app.js"></script>
   </head>
   <body>
@@ -88,13 +89,16 @@
             <pre id="note-content"></pre>
           </article>
           <div id="graph-reader" class="reading-layout">
-            <section id="map-panel" class="map-panel" aria-label="3D 논리 지도">
+            <section id="map-panel" class="map-panel" aria-labelledby="map-heading">
+              <header class="map-header">
+                <h2 id="map-heading">논리 지도</h2>
+                <small id="graph-stats"></small>
+                <label class="switch-label" title="선택한 노드와 바로 연결된 노드만 표시">
+                  <input type="checkbox" id="focus" /><span class="switch" aria-hidden="true"></span>연결만 보기
+                </label>
+              </header>
               <div class="canvas-area">
-                <div id="graph" aria-label="문서의 3차원 논리 지도"></div>
-                <div class="canvas-caption">
-                  <span class="live-dot" aria-hidden="true"></span
-                  ><b>3D 논리 지도</b><small id="graph-stats"></small>
-                </div>
+                <div id="graph" role="group" aria-label="논문의 주장과 근거 연결 그래프"></div>
                 <p id="graph-message" class="graph-message" role="status"></p>
                 <div class="map-actions" aria-label="지도 배율">
                   <button
@@ -125,32 +129,25 @@
               </div>
               <div class="map-footer">
                 <fieldset id="layers">
-                  <legend class="sr-only">지도에 표시할 층</legend>
-                  <label>
+                  <legend class="sr-only">표시할 노드 유형</legend>
+                  <label title="논문이 제시하는 결론">
                     <input type="checkbox" checked value="1" />
                     <i class="layer-dot claim" aria-hidden="true"></i>
-                    <span><strong>위층 · 주장</strong><small>논문이 제시하는 결론</small></span>
+                    <span>주장</span>
                   </label>
-                  <label>
+                  <label title="결론이 전제하는 조건과 용어의 뜻">
                     <input type="checkbox" checked value="2" />
                     <i class="layer-dot assumption" aria-hidden="true"></i>
-                    <span><strong>가운데층 · 가정·정의</strong><small>결론이 전제하는 조건과 용어의 뜻</small></span>
+                    <span>가정·정의</span>
                   </label>
-                  <label>
+                  <label title="결론을 뒷받침하는 자료, 연구 방법과 한계">
                     <input type="checkbox" checked value="3" />
                     <i class="layer-dot evidence" aria-hidden="true"></i>
-                    <span><strong>아래층 · 근거·방법·한계</strong><small>결론을 뒷받침하는 자료, 연구 방법과 한계</small></span>
+                    <span>근거·방법·한계</span>
                   </label>
                 </fieldset>
-                <label class="switch-label"
-                  ><input type="checkbox" id="focus" /><span
-                    class="switch"
-                    aria-hidden="true"
-                  ></span
-                  >연결만 보기</label
-                >
+                <p class="gesture-hint">노드를 눌러 원문 보기 · 드래그로 노드나 지도 이동 · 휠로 확대/축소</p>
               </div>
-              <p class="gesture-hint map-meta">번호를 눌러 내용과 원문 보기 · 드래그로 회전 · 스크롤 또는 두 손가락으로 확대</p>
             </section>
 
             <aside id="inspector-panel" class="inspector" aria-labelledby="inspector-heading" hidden>

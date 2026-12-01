@@ -1,78 +1,59 @@
-.logicmap-graph {
-  position: relative;
+.logicmap-graph { isolation: isolate; background: var(--canvas, #faf8f8); }
+.logicmap-network {
+  display: block;
+  width: 100%;
+  height: 100%;
   overflow: hidden;
-  isolation: isolate;
-  background: var(--canvas);
-  color: var(--ink);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+  --graph-cherry: var(--accent, #ac1432);
+  --graph-edge: #998c90;
+  --graph-dim: #ded7da;
 }
-.logicmap-graph .map-renderer,
-.logicmap-graph .map-guides,
-.logicmap-graph .map-labels {
-  position: absolute;
-  inset: 0;
-}
-.logicmap-graph .map-renderer { z-index: 1; }
-.logicmap-graph .map-guides { pointer-events: none; }
-.logicmap-graph .map-labels { z-index: 2; pointer-events: none; overflow: hidden; }
-.logicmap-graph .map-label {
-  position: absolute;
-  top: 0;
-  left: 0;
-  margin: 0;
-  padding: 2px 7px;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  color: var(--ink);
-  background: var(--sidebar);
-  font: inherit;
-  font-size: 13px;
-  line-height: 1.4;
-  font-weight: 400;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  pointer-events: auto;
-  cursor: pointer;
-  text-align: left;
-}
-.logicmap-graph .map-label[data-kind="claim"] {
-  font-size: 14px;
-  font-weight: 600;
-}
-.logicmap-graph .map-label:hover {
-  border-color: var(--subtle);
-}
-.logicmap-graph .map-label[data-connected] {
-  border-inline-start-color: var(--focus);
-}
-.logicmap-graph .map-label[aria-pressed="true"] {
-  border-color: var(--focus);
-  background: var(--surface);
-  color: var(--ink);
-}
-.logicmap-graph .map-fallback {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  align-content: center;
-  margin: 0;
-  padding: 24px;
-  text-align: center;
-  color: var(--ink-muted);
-  font-size: 17px;
-  line-height: 1.47;
-}
-.logicmap-graph .plane-tag {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 1;
+.logicmap-network.is-panning, .logicmap-network.is-panning .map-node { cursor: grabbing; }
+.logicmap-network marker path { fill: var(--graph-cherry); }
+.map-edge {
+  fill: none;
+  stroke: var(--graph-edge);
+  stroke-width: 1.2px;
   pointer-events: none;
-  padding: 3px 6px;
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--ink-muted);
-  background: var(--soft);
-  border-radius: 5px;
-  white-space: nowrap;
 }
+.map-edge[data-relation="assumes"], .map-edge[data-relation="defines"] { stroke-dasharray: 4 3; }
+.map-edge.is-muted { stroke: var(--graph-dim); stroke-width: 1px; }
+.map-edge.is-active, .map-edge.is-hovered { stroke: var(--graph-cherry); stroke-width: 2px; }
+.map-node {
+  cursor: pointer;
+  outline: none;
+  --dot: var(--evidence, #7d7377);
+}
+.map-node[data-kind="claim"] { --dot: var(--claim, #51343d); }
+.map-node[data-kind="assumption"] { --dot: var(--assumption, #766479); }
+.map-node[data-kind="definition"] { --dot: var(--definition, #837185); }
+.map-node[data-kind="method"] { --dot: var(--method, #877b7d); }
+.map-node[data-kind="limitation"] { --dot: var(--limitation, #706569); }
+.map-hit { fill: transparent; }
+.map-dot { fill: var(--dot); stroke: var(--canvas, #faf8f8); stroke-width: 1.25px; }
+.map-node.is-muted .map-dot { fill: #b6abae; }
+.map-ring { fill: none; stroke: transparent; stroke-width: 1.4px; }
+.map-node[aria-pressed="true"] .map-dot,
+.map-node.is-hovered .map-dot { fill: var(--graph-cherry); }
+.map-node[aria-pressed="true"] .map-ring,
+.map-node.is-hovered .map-ring { stroke: var(--graph-cherry); }
+.map-node:focus-visible .map-ring { stroke: var(--focus, #ac1432); stroke-dasharray: 2 2; stroke-width: 2px; }
+.map-label {
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  dominant-baseline: central;
+  fill: var(--ink-muted, #594d51);
+  stroke: var(--canvas, #faf8f8);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+.map-node[data-kind="claim"] .map-label { font-weight: 600; fill: var(--ink, #231c1e); }
+.map-node.is-muted .map-label { fill: var(--subtle, #706367); }
+.map-node[aria-pressed="true"] .map-label,
+.map-node.is-hovered .map-label { fill: var(--graph-cherry); }
