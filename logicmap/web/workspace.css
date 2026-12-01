@@ -268,23 +268,21 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
 }
 .map-panel {
   border: 1px solid var(--line); border-radius: 18px;
-  overflow: hidden; background: var(--surface);
-}
-.map-header {
-  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-  min-height: 46px; padding: 7px 16px; border-bottom: 1px solid var(--line);
-}
-.map-header h2 { font-size: 15px; letter-spacing: -.03em; }
-#graph-stats { color: var(--subtle); font-size: 12px; font-variant-numeric: tabular-nums; }
-.map-header .switch-label { margin-left: auto; }
-.map-header .switch-label:has(input:disabled) {
-  cursor: default; color: var(--subtle);
+  overflow: hidden; background: var(--sidebar);
 }
 .canvas-area {
   height: clamp(310px, calc(100dvh - 252px), 1040px);
   position: relative; isolation: isolate; background: var(--canvas);
 }
 #graph { position: absolute; inset: 0; overflow: hidden; }
+.canvas-caption {
+  position: absolute; top: 16px; left: 18px;
+  display: inline-flex; align-items: center; gap: 8px;
+  pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
+  padding: 6px 12px; font-size: 14px;
+}
+.live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--claim); }
+.canvas-caption small { color: var(--ink-muted); font-size: 12px; }
 .graph-message {
   pointer-events: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
   width: max-content; max-width: 85%; text-align: center; color: var(--ink-muted); font-size: 14px;
@@ -296,22 +294,20 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
 }
 .map-actions button:hover { background: var(--hover); }
 .fit-icon { width: 12px; height: 12px; border: 1.5px solid currentColor; border-radius: 3px; }
-.map-footer {
+.map-footer, .map-meta {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
-  gap: 6px 14px; padding: 8px 16px; border-top: 1px solid var(--line);
+  gap: 6px 16px; padding: 8px 16px 0;
 }
+.map-meta { padding-block: 5px 8px; }
 #layers {
-  display: flex; flex-wrap: wrap; gap: 4px 6px; border: 0; min-width: 0; margin: 0; padding: 0;
+  display: flex; flex-wrap: wrap; gap: 4px 12px; border: 0; min-width: 0; margin: 0; padding: 0;
 }
 #layers label, .switch-label {
   display: inline-flex; align-items: center; position: relative;
   gap: 5px; cursor: pointer; padding: 3px; font-size: 12px;
 }
-#layers label { padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; }
-#layers label:has(input:checked) { background: var(--soft); }
-#layers label:hover { border-color: var(--control-line); }
-#layers label:has(input:not(:checked)) { color: var(--subtle); text-decoration: line-through; }
-#layers label:has(input:not(:checked)) .layer-dot { background: transparent; border: 1px solid currentColor; }
+#layers small { display: block; color: var(--subtle); font-size: 11px; }
+#layers label:has(input:not(:checked)) { opacity: .55; text-decoration: line-through; }
 #layers label:has(input:focus-visible), .switch-label:has(input:focus-visible) { outline: 2px solid var(--focus); }
 #layers input, .switch-label input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .switch-label { color: var(--ink-muted); }
@@ -462,10 +458,11 @@ dialog input, dialog textarea {
   }
   .map-panel {
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-rows: minmax(0, 1fr) 60px 26px;
     min-height: 0;
   }
   .canvas-area { min-height: 0; height: auto; }
+  .map-footer { align-content: safe center; overflow-y: auto; }
   .composer-dock {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -504,7 +501,8 @@ dialog input, dialog textarea {
   .document-header { padding-block: 6px; }
   .document-heading { gap: 7px; }
   .canvas-area { height: clamp(250px, 60dvh, 740px); }
-  .map-header, .map-footer { padding-inline: 10px; }
+  .canvas-caption { top: 10px; left: 10px; }
+  .map-footer, .map-meta { padding-inline: 10px; }
   .map-actions { bottom: 8px; right: 8px; }
   .composer-dock { padding-inline: 8px; }
   #chat-panel { height: calc(100dvh - 80px); }
@@ -520,6 +518,8 @@ dialog input, dialog textarea {
   .workspace-scroll { padding-inline: 6px; }
   .canvas-area { height: clamp(220px, 58dvh, 580px); }
   #layers { gap: 4px 8px; }
+  #layers small { display: none; }
+  .map-meta { align-items: baseline; }
   .gesture-hint { font-size: 10px; }
   #answer { margin-inline: 4px; width: auto; }
   .inspector-head { gap: 6px; }

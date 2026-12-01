@@ -1,312 +1,390 @@
-import {layoutNodes} from './graph-layout.js';
+import "./vendor/3d-force-graph-1.80.3.min.js";
 
-function svgElement(tag, attributes = {}) {
-  const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
-  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
-  return element;
-}
+const stylesheet = document.createElement("link");
+stylesheet.rel = "stylesheet";
+stylesheet.href = new URL("./graph.css", import.meta.url).href;
+document.head.append(stylesheet);
 
-const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+const layerNames = ["위층 · 주장", "가운데층 · 가정·정의", "아래층 · 근거·방법·한계"];
+const levelZ = level => (2 - level) * 58;
+const dashed = edge => edge.relation === "assumes" || edge.relation === "defines";
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function createGraph(container, onSelect, kindNames, onClear) {
-  container.classList.add('logicmap-graph');
-  const svg = svgElement('svg', {class: 'logicmap-network', role: 'group', 'aria-label': '논리 지도'});
-  const defs = svgElement('defs');
-  const marker = svgElement('marker', {id: 'logicmap-arrow', viewBox: '0 0 8 8', refX: 7.5, refY: 4,
-    markerWidth: 7, markerHeight: 7, markerUnits: 'userSpaceOnUse', orient: 'auto'});
-  marker.append(svgElement('path', {d: 'M0 0 L8 4 L0 8 Z'}));
-  defs.append(marker);
-  const edgesLayer = svgElement('g', {'aria-hidden': 'true', class: 'map-edges'});
-  const nodesLayer = svgElement('g', {class: 'map-nodes'});
-  svg.append(defs, edgesLayer, nodesLayer);
-  container.replaceChildren(svg);
+export function createGraph(container, onSelect, kindNames) {
+  const style = getComputedStyle(container);
+  const colors = Object.fromEntries(Object.keys(kindNames).map(kind =>
+    [kind, style.getPropertyValue("--" + kind).trim()]
+  ));
+  const highlight = style.getPropertyValue("--focus").trim();
+  const neutral = style.getPropertyValue("--subtle").trim();
+  const subdued = colors.method;
+  const relationColors = {
+    supports: style.getPropertyValue("--ink-muted").trim(),
+    assumes: colors.assumption,
+    contradicts: colors.claim,
+    defines: colors.definition,
+    cites: neutral,
+  };
+  const stage = document.createElement("div");
+  const guides = document.createElement("canvas");
+  const labels = document.createElement("div");
+  stage.className = "map-renderer";
+  guides.className = "map-guides";
+  labels.className = "map-labels";
+  guides.setAttribute("aria-hidden", "true");
+  container.classList.add("logicmap-graph");
+  const tags = layerNames.map(() => {
+    const tag = document.createElement("span");
+    tag.className = "plane-tag";
+    tag.hidden = true;
+    return tag;
+  });
+  container.replaceChildren(guides, stage, ...tags, labels);
 
-  let nodes = [], edges = [], byId = new Map();
-  let levels = new Set([1, 2, 3]), selected = null, focus = null, hovered = null;
-  let width = 0, height = 0, scale = 1, fitScale = 1, offsetX = 0, offsetY = 0;
-  let autoFit = true, frame = 0;
-  const pointers = new Map();
-  let dragging = false, skipClick = false;
+  let graph;
+  let nodes = [], links = [];
+  let selected = null, focus = null, layers = new Set([1, 2, 3]);
+  let frame = 0, fitOnTick = false, fitOnSettle = false;
+  const neighbors = new Map();
+  const buttons = new Map();
+  const pen = guides.getContext("2d");
+
+  function unavailable() {
+    graph?.pauseAnimation();
+    graph = null;
+    const message = document.createElement("p");
+    message.className = "map-fallback";
+    message.setAttribute("role", "status");
+    message.textContent = "이 브라우저에서는 3D 지도를 표시할 수 없어요. 노드 목록에서 원문을 확인하세요.";
+    container.replaceChildren(message);
+  }
 
   function visible(node) {
-    return levels.has(node.level) && (!focus || node.id === focus || byId.get(focus)?.neighbors.has(node.id));
+    return layers.has(node.level) &&
+      (!focus || node.id === focus || neighbors.get(focus)?.has(node.id));
   }
 
-  function fit() {
-    autoFit = true;
-    const shown = nodes.filter(visible);
-    if (!shown.length || !width || !height) return;
-    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
-    for (const n of shown) {
-      left = Math.min(left, n.x); right = Math.max(right, n.x);
-      top = Math.min(top, n.y); bottom = Math.max(bottom, n.y);
-    }
-    const roomX = Math.max(width * .6, width - 128), roomY = Math.max(height * .55, height - 116);
-    scale = fitScale = Math.min(3.5, roomX / Math.max(1, right-left), roomY / Math.max(1, bottom-top));
-    offsetX = (width - scale*(left+right))/2;
-    offsetY = (height - scale*(top+bottom))/2;
-    schedule();
+  function inSelection(node) {
+    return node.id === selected || neighbors.get(selected)?.has(node.id);
   }
 
-  function keepOnScreen(node) {
-    if (!node || !visible(node) || !width || !height) return;
-    const x = offsetX + node.x * scale, y = offsetY + node.y * scale;
-    const padX = Math.min(width/3, 50), padY = Math.min(height/3, 54);
-    offsetX += clamp(x, padX, width-padX) - x;
-    offsetY += clamp(y, padY, height-padY) - y;
+  function touches(link, id) {
+    return link.source.id === id || link.target.id === id;
   }
 
-  function placeLabels(shown) {
-    const focused = document.activeElement;
-    const rank = n => n.group === focused || n.id === selected || n.id === hovered ? 3 :
-      n.nearby ? 2 : n.kind === 'claim' ? 1 : 0;
-    const ranked = shown.slice().sort((a,b) => rank(b)-rank(a) || b.degree-a.degree);
-    const boxes = shown.map(n => ({x: n.sx-n.radius-1, y:n.sy-n.radius-1, w:2*n.radius+2, h:2*n.radius+2}));
-    for (const n of ranked) {
-      const w = n.labelWidth, h = 18, gap = n.radius+4;
-      const placements = [[n.sx+gap,n.sy-h/2], [n.sx-gap-w,n.sy-h/2],
-        [n.sx-w/2,n.sy-gap-h], [n.sx-w/2,n.sy+gap]];
-      const position = placements.find(([x,y]) => x >= 2 && y >= 2 && x+w+2 <= width && y+h+2 <= height &&
-        !boxes.some(b => x < b.x+b.w+1 && x+w+1 > b.x && y < b.y+b.h+1 && y+h+1 > b.y));
-      const important = n.id === selected || n.group === focused || n.id === hovered;
-      const show = Boolean(position) || important;
-      n.label.style.display = show ? '' : 'none';
-      if (!show) continue;
-      const [x,y] = position || [clamp(n.sx+gap,2,width-w-2),clamp(n.sy-h/2,2,height-h-2)];
-      n.label.setAttribute('x', x - n.sx);
-      n.label.setAttribute('y', y - n.sy + h/2);
-      boxes.push({x,y,w,h});
-    }
+  function visibleLink(link) {
+    return visible(link.source) && visible(link.target) && (!focus || touches(link, focus));
   }
 
-  function draw() {
+  function nodeColor(node) {
+    if (selected && !inSelection(node)) return subdued;
+    if (selected === node.id) return highlight;
+    return colors[node.kind] || colors.method;
+  }
+
+  function nodeSize(node) {
+    if (selected && !inSelection(node)) return 1;
+    const primary = selected ? selected === node.id : node.kind === "claim";
+    return (primary ? 6 : 2) + Math.min(node.degree, 8);
+  }
+
+  function linkColor(link) {
+    if (selected) return touches(link, selected) ? highlight : subdued;
+    return relationColors[link.relation] || neutral;
+  }
+
+  function linkWidth(link) {
+    if (selected) return touches(link, selected) ? 1.5 : .35;
+    return link.relation === "cites" ? .45 : .85;
+  }
+
+  function project(node) {
+    return graph.graph2ScreenCoords(node.x, node.y, node.z);
+  }
+
+  function paint() {
     frame = 0;
-    if (!width || !height) return;
-    const onScreen = [];
-    const selection = byId.get(selected), hover = byId.get(hovered);
-    const hasHighlight = Boolean(selection || hover);
-    for (const n of nodes) {
-      n.shown = visible(n);
-      n.sx = offsetX+n.x*scale; n.sy = offsetY+n.y*scale;
-      const inside = n.shown && n.sx >= 0 && n.sy >= 0 && n.sx <= width && n.sy <= height;
-      n.group.style.display = inside ? '' : 'none';
-      n.nearby = selection?.neighbors.has(n.id) || hover?.neighbors.has(n.id);
-      if (!inside) continue;
-      const active = n.id === selected, hot = n.id === hovered;
-      n.group.setAttribute('transform', 'translate('+n.sx+' '+n.sy+')');
-      n.group.setAttribute('aria-pressed', String(active));
-      n.group.classList.toggle('is-hovered', hot);
-      n.group.classList.toggle('is-neighbor', Boolean(n.nearby));
-      n.group.classList.toggle('is-muted', hasHighlight && !active && !hot && !n.nearby);
-      onScreen.push(n);
-    }
-    for (const {a,b,el,curve} of edges) {
-      const show = a.shown && b.shown && (!focus || a.id === focus || b.id === focus);
-      el.style.display = show ? '' : 'none';
-      if (!show) continue;
-      const active = selected === a.id || selected === b.id, hot = hovered === a.id || hovered === b.id;
-      el.classList.toggle('is-active', active);
-      el.classList.toggle('is-hovered', hot);
-      el.classList.toggle('is-muted', hasHighlight && !active && !hot);
-      if (active || hot) el.setAttribute('marker-end','url(#logicmap-arrow)');
-      else el.removeAttribute('marker-end');
-      if (a === b) {
-        const radius = a.radius + 2, reach = radius*2.8 + curve*4;
-        el.setAttribute('d', 'M'+(a.sx-radius)+' '+a.sy+
-          ' c'+(-reach)+' '+(-reach*1.8)+' '+(reach+2*radius)+' '+(-reach*1.8)+' '+(2*radius)+' 0');
-        continue;
+    if (!graph) return;
+    const width = container.clientWidth, height = container.clientHeight;
+    const shown = nodes.filter(node => visible(node) && Number.isFinite(node.x));
+    pen.clearRect(0, 0, width, height);
+
+    const tagBoxes = [];
+    tags.forEach((tag, i) => { tag.hidden = !nodes.length || !layers.has(i + 1); });
+    if (nodes.length) {
+      const bounds = shown.reduce((b, n) => [
+        Math.min(b[0], n.x), Math.max(b[1], n.x), Math.min(b[2], n.y), Math.max(b[3], n.y),
+      ], [-55, 55, -44, 44]);
+      const [left, right, near, far] = bounds;
+      for (const level of layers) {
+        const corners = [[left-10, near-10], [right+10, near-10], [right+10, far+10], [left-10, far+10]];
+        const projected = corners.map(([x,y]) => graph.graph2ScreenCoords(x, y, levelZ(level)));
+        pen.beginPath();
+        projected.forEach((point, i) => {
+          if (i === 0) pen.moveTo(point.x, point.y);
+          else pen.lineTo(point.x, point.y);
+        });
+        pen.closePath();
+        pen.fillStyle = colors.claim;
+        pen.globalAlpha = .025;
+        pen.fill();
+        pen.strokeStyle = neutral;
+        pen.globalAlpha = .32;
+        pen.stroke();
+        pen.globalAlpha = 1;
+        const edge = projected.reduce((left, p) => p.x < left.x ? p : left);
+        const tag = tags[level - 1];
+        const caption = layerNames[level - 1] + " " + shown.filter(n => n.level === level).length + "개";
+        if (tag.textContent !== caption) tag.textContent = caption;
+        const w = tag.offsetWidth, h = tag.offsetHeight;
+        const x = Math.max(4, Math.min(width - w - 4, edge.x - w - 4));
+        let y = Math.max(4, Math.min(height - h - 4, edge.y - h / 2));
+        for (const box of tagBoxes) {
+          if (x < box.x+box.w && x+w > box.x && y < box.y+box.h+2 && y+h > box.y-2)
+            y = box.y + box.h + h + 4 < height ? box.y + box.h + 2 : box.y - h - 2;
+        }
+        tag.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+        tagBoxes.push({x, y, w, h});
       }
-      const dx = b.sx-a.sx, dy = b.sy-a.sy, len = Math.hypot(dx,dy) || 1;
-      const bend = curve * Math.min(16, len/4);
-      const cx = (a.sx+b.sx)/2 - dy/len*bend, cy = (a.sy+b.sy)/2 + dx/len*bend;
-      const start = Math.hypot(cx-a.sx,cy-a.sy) || 1, end = Math.hypot(cx-b.sx,cy-b.sy) || 1;
-      const ax = a.sx+(cx-a.sx)/start*(a.radius+1), ay = a.sy+(cy-a.sy)/start*(a.radius+1);
-      const bx = b.sx+(cx-b.sx)/end*(b.radius+2), by = b.sy+(cy-b.sy)/end*(b.radius+2);
-      el.setAttribute('d', 'M'+ax+' '+ay+' Q'+cx+' '+cy+' '+bx+' '+by);
     }
-    placeLabels(onScreen);
-  }
 
-  function schedule() {
-    if (!frame) frame = requestAnimationFrame(draw);
-  }
-
-  function zoomAt(factor, x, y, toX = x, toY = y) {
-    const next = clamp(scale*factor, Math.min(.12, fitScale*.4), Math.max(8, fitScale*4));
-    const ratio = next / scale;
-    offsetX = toX - (x-offsetX)*ratio;
-    offsetY = toY - (y-offsetY)*ratio;
-    scale = next;
-    autoFit = false;
-    schedule();
-  }
-
-  function pointerPosition(event) {
-    const rect = svg.getBoundingClientRect();
-    return {x: event.clientX-rect.left, y: event.clientY-rect.top};
-  }
-
-  function hoverNode(id) {
-    if (hovered === id) return;
-    hovered = id;
-    schedule();
-  }
-
-  svg.addEventListener('wheel', event => {
-    event.preventDefault();
-    const {x,y} = pointerPosition(event);
-    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? height : 1;
-    zoomAt(Math.exp(-clamp(event.deltaY*unit, -500, 500)*.0025), x, y);
-  }, {passive:false});
-  svg.addEventListener('pointerdown', event => {
-    if (event.button !== 0) return;
-    const {x,y} = pointerPosition(event);
-    const node = byId.get(event.target.closest('.map-node')?.dataset.nodeId);
-    pointers.set(event.pointerId, {x,y,startX:x,startY:y,node});
-    if (pointers.size === 1) dragging = skipClick = false;
-    else {
-      dragging = skipClick = true;
-      for (const pointer of pointers.values()) pointer.node = null;
+    pen.setLineDash([4, 5]);
+    for (const link of links) {
+      if (!dashed(link) || !visibleLink(link)) continue;
+      const a = project(link.source), b = project(link.target);
+      pen.beginPath();
+      pen.moveTo(a.x, a.y);
+      pen.lineTo(b.x, b.y);
+      pen.lineWidth = selected && touches(link, selected) ? 2 : 1;
+      pen.strokeStyle = linkColor(link);
+      pen.stroke();
     }
-    event.target.setPointerCapture(event.pointerId);
-  });
-  svg.addEventListener('pointermove', event => {
-    const prev = pointers.get(event.pointerId);
-    if (!prev) return;
-    const {x,y} = pointerPosition(event);
-    const other = [...pointers.values()].find(p => p !== prev);
-    if (other) {
-      const distance = Math.hypot(prev.x-other.x, prev.y-other.y);
-      if (distance > 1) zoomAt(Math.hypot(x-other.x,y-other.y)/distance,
-        (prev.x+other.x)/2, (prev.y+other.y)/2, (x+other.x)/2, (y+other.y)/2);
-    } else {
-      if (!dragging && Math.hypot(x-prev.startX, y-prev.startY) < 4) return;
-      if (prev.node) {
-        prev.node.x += (x-prev.x)/scale;
-        prev.node.y += (y-prev.y)/scale;
-      } else {
-        offsetX += x-prev.x;
-        offsetY += y-prev.y;
+    pen.setLineDash([]);
+    pen.lineWidth = 1;
+
+    const boxes = tagBoxes;
+    const focused = document.activeElement;
+    const placed = new Set();
+    function priority(node) {
+      if (node.id === selected) return 4;
+      if (buttons.get(node.id) === focused) return 3;
+      if (neighbors.get(selected)?.has(node.id)) return 2;
+      return node.kind === "claim" ? 1 : 0;
+    }
+    const ranked = shown.sort((a, b) => priority(b) - priority(a) || b.degree - a.degree);
+    for (const node of ranked) {
+      const p = project(node);
+      if (p.x < 0 || p.x > width || p.y < 0 || p.y > height) continue;
+      const button = buttons.get(node.id);
+      const w = Math.min(width - 8, node.labelWidth);
+      const h = 26;
+      const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+      const positions = [
+        [p.x + 12, p.y - h/2], [p.x - w - 12, p.y - h/2],
+        [p.x - w/2, p.y - h - 10], [p.x - w/2, p.y + 10],
+      ].map(([x, y]) => ({x: clamp(x, 4, width-w-4), y: clamp(y, 4, height-h-4), w, h}));
+      const position = positions.find(pos => !boxes.some(b =>
+        pos.x < b.x+b.w+3 && pos.x+w+3 > b.x && pos.y < b.y+b.h+2 && pos.y+h+2 > b.y));
+      if (!position && node.id !== selected && button !== focused) continue;
+      const box = position || positions[0];
+      placed.add(button);
+      button.style.transform = `translate(${Math.round(box.x)}px, ${Math.round(box.y)}px)`;
+      button.style.width = `${w}px`;
+      boxes.push(box);
+    }
+    // Only remove labels that dropped out of view; a repaint must preserve keyboard focus.
+    for (const button of buttons.values()) button.hidden = !placed.has(button);
+  }
+
+  function repaint() {
+    if (graph && !frame) frame = requestAnimationFrame(paint);
+  }
+
+  function fit(duration = 0) {
+    if (!graph || !container.clientWidth || !container.clientHeight) return;
+    const shown = nodes.filter(n => visible(n) && Number.isFinite(n.x));
+    if (!shown.length) return;
+    const camera = graph.camera();
+    camera.clearViewOffset();
+    camera.updateMatrixWorld();
+    const right = camera.position.clone().setFromMatrixColumn(camera.matrixWorld, 0);
+    const up = camera.position.clone().setFromMatrixColumn(camera.matrixWorld, 1);
+    const back = camera.position.clone().setFromMatrixColumn(camera.matrixWorld, 2);
+    const low = back.clone().set(Infinity, Infinity, Infinity);
+    const high = back.clone().set(-Infinity, -Infinity, -Infinity);
+    const points = shown.map(node => {
+      const point = back.clone().set(node.x, node.y, node.z);
+      point.set(point.dot(right), point.dot(up), point.dot(back));
+      low.min(point);
+      high.max(point);
+      return point;
+    });
+    const mid = low.add(high).multiplyScalar(.5);
+    const vertical = Math.tan(camera.fov * Math.PI / 360) * .91;
+    const horizontal = vertical * container.clientWidth / container.clientHeight;
+    let distance = 65;
+    for (const p of points) {
+      const dx = (Math.abs(p.x - mid.x) + 8) / horizontal;
+      const dy = (Math.abs(p.y - mid.y) + 8) / vertical;
+      distance = Math.max(distance, Math.max(dx, dy) + p.z - mid.z);
+    }
+    const target = right.multiplyScalar(mid.x).addScaledVector(up, mid.y).addScaledVector(back, mid.z);
+    graph.cameraPosition(target.clone().addScaledVector(back, distance), target, duration);
+    repaint();
+  }
+
+  try {
+    if (!pen) throw new Error("Canvas unavailable");
+    graph = new globalThis.ForceGraph3D(stage, {controlType: "trackball"});
+    graph.backgroundColor("rgba(0,0,0,0)").showNavInfo(false).enableNodeDrag(false)
+      .nodeLabel(() => "").linkLabel(() => "")
+      .nodeResolution(20).nodeRelSize(4)
+      .nodeVal(nodeSize)
+      .nodeColor(nodeColor).nodeOpacity(1)
+      .linkColor(linkColor).linkOpacity(.9)
+      .linkWidth(linkWidth)
+      .linkDirectionalArrowColor(linkColor).linkDirectionalArrowLength(3).linkDirectionalArrowRelPos(.8)
+      .warmupTicks(42).cooldownTicks(50)
+      .onNodeClick(n => onSelect(n.id))
+      .onEngineTick(() => {
+        if (fitOnTick) {
+          fitOnTick = false;
+          fit();
+        }
+        repaint();
+      })
+      .onEngineStop(() => {
+        if (fitOnSettle) { fitOnSettle = false; fit(); }
+        repaint();
+      });
+    graph.camera().up.set(0, 0, 1);
+    graph.cameraPosition({x: 85, y: -360, z: 145}, {x: 0, y: 0, z: 0});
+    graph.controls().update();
+    graph.controls().addEventListener("change", repaint);
+    graph.controls().addEventListener("start", () => { fitOnTick = fitOnSettle = false; });
+    for (const light of graph.lights()) {
+      if (light.isAmbientLight) light.intensity = 1.0;
+      if (light.isDirectionalLight) {
+        light.intensity = 2.0;
+        light.position.set(-240, -280, 390);
       }
-      autoFit = false;
-      schedule();
     }
-    prev.x = x; prev.y = y;
-    dragging = skipClick = true;
-    svg.classList.add('is-panning');
-    hoverNode(null);
-  });
-  function endPointer(event) {
-    if (!pointers.delete(event.pointerId)) return;
-    if (event.type === 'pointercancel') skipClick = true;
-    if (!pointers.size) {
-      dragging = false;
-      svg.classList.remove('is-panning');
-    }
+    graph.d3Force("link").distance(100);
+    graph.d3Force("charge").strength(-180);
+    graph.renderer().domElement.addEventListener("webglcontextlost", unavailable, {once: true});
+  } catch {
+    unavailable();
   }
-  svg.addEventListener('pointerup', endPointer);
-  svg.addEventListener('pointercancel', endPointer);
-  svg.addEventListener('lostpointercapture', endPointer);
-  svg.addEventListener('pointerover', event => {
-    if (!dragging && event.pointerType !== 'touch') hoverNode(event.target.closest('.map-node')?.dataset.nodeId ?? null);
-  });
-  svg.addEventListener('pointerout', event => {
-    if (!dragging) hoverNode(event.relatedTarget?.closest?.('.map-node')?.dataset.nodeId ?? null);
-  });
-  svg.addEventListener('click', event => {
-    if (skipClick && event.detail) return;
-    const node = event.target.closest('.map-node');
-    if (node) onSelect(node.dataset.nodeId);
-    else onClear?.();
-  });
-  svg.addEventListener('keydown', event => {
-    const node = event.target.closest('.map-node');
-    if (node && (event.key === 'Enter' || event.key === ' ')) {
-      event.preventDefault();
-      if (!event.repeat) onSelect(node.dataset.nodeId);
-    }
-  });
-  svg.addEventListener('focusin', schedule);
-  svg.addEventListener('focusout', schedule);
 
-  new ResizeObserver(() => {
+  const resize = new ResizeObserver(() => {
+    if (!graph) return;
     const w = container.clientWidth, h = container.clientHeight;
-    if (!w || !h || (w === width && h === height)) return;
-    offsetX += (w-width)/2; offsetY += (h-height)/2;
-    width = w; height = h;
-    svg.setAttribute('viewBox','0 0 '+w+' '+h);
-    if (autoFit) fit();
-    keepOnScreen(byId.get(selected));
-    schedule();
-  }).observe(container);
+    if (!w || !h) return;
+    const oldWidth = graph.width(), oldHeight = graph.height();
+    const node = selected && nodes.find(n => n.id === selected && visible(n));
+    const point = node && project(node);
+    const camera = graph.camera();
+    let offset = 0;
+    if (point && point.x >= 0 && point.x <= oldWidth && point.y >= 0 && point.y <= oldHeight) {
+      // Keep a visible selection just inside the new frame without moving the orbit camera.
+      const oldOffset = camera.view?.enabled ? camera.view.offsetX : 0;
+      const x = w/2 + (point.x - oldWidth/2 + oldOffset) * h/oldHeight;
+      const margin = Math.min(18, w/2);
+      offset = x - Math.max(margin, Math.min(w - margin, x));
+    }
+    graph.width(w).height(h);
+    if (offset) camera.setViewOffset(w, h, offset, 0, w, h);
+    else if (camera.view?.enabled) camera.clearViewOffset();
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    guides.width = Math.round(w * ratio);
+    guides.height = Math.round(h * ratio);
+    guides.style.width = w + "px";
+    guides.style.height = h + "px";
+    pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+    repaint();
+  });
+  resize.observe(container);
+
+  function updateVisibility() {
+    if (!graph) return;
+    graph.nodeVisibility(n => visible(n))
+      .linkVisibility(l => !dashed(l) && visibleLink(l));
+    repaint();
+  }
 
   return {
-    available: true,
+    get available() { return Boolean(graph); },
     setData(data) {
-      selected = hovered = focus = null;
-      nodes = layoutNodes(data.nodes, data.edges);
-      byId = new Map();
-      const nodeFragment = document.createDocumentFragment();
-      for (const n of nodes) {
-        const text = n.shortLabel || kindNames[n.kind] || n.kind;
-        n.group = svgElement('g', {class:'map-node', role:'button', tabindex:0, 'aria-label':text,
-          'aria-pressed':'false', 'data-kind':n.kind, 'data-node-id':n.id});
-        n.radius = (n.kind === 'claim' ? 5 : 3.8) + Math.min(3, Math.sqrt(n.degree ?? 0)*.8);
-        n.neighbors = new Set();
-        n.label = svgElement('text',{class:'map-label'});
-        n.label.textContent = text;
-        n.group.append(svgElement('circle',{class:'map-hit', r:Math.max(13,n.radius+4)}),
-          svgElement('circle',{class:'map-ring',r:n.radius+3}),
-          svgElement('circle',{class:'map-dot', r:n.radius}), n.label);
-        byId.set(n.id,n);
-        nodeFragment.append(n.group);
-      }
-      nodesLayer.replaceChildren(nodeFragment);
-      for (const n of nodes) n.labelWidth = Math.ceil(n.label.getComputedTextLength()) || n.label.textContent.length*13;
-      const edgeFragment = document.createDocumentFragment();
-      const pairs = new Map();
-      edges = [];
-      for (const link of data.edges) {
-        const a = byId.get(link.from), b = byId.get(link.to);
-        if (!a || !b) continue;
-        a.neighbors.add(b.id);
-        b.neighbors.add(a.id);
-        const el = svgElement('path',{class:'map-edge', 'data-from':a.id, 'data-to':b.id, 'data-relation':link.relation});
-        const edge = {a,b,el,curve:0};
-        const key = JSON.stringify([a.id,b.id].sort());
-        if (!pairs.has(key)) pairs.set(key,[]);
-        pairs.get(key).push(edge);
-        edges.push(edge);
-        edgeFragment.append(el);
-      }
-      for (const group of pairs.values()) group.forEach((edge,i) => {
-        edge.curve = (i-(group.length-1)/2)*(edge.a.id === group[0].a.id ? 1 : -1);
+      if (!graph) return;
+      graph.camera().clearViewOffset();
+      selected = null;
+      focus = null;
+      neighbors.clear();
+      buttons.clear();
+      labels.replaceChildren();
+      nodes = data.nodes.map((n, i) => {
+        neighbors.set(n.id, new Set());
+        const angle = i * 2.4, radius = 30 * Math.sqrt(i + 1);
+        return {...n, x: Math.cos(angle)*radius, y: Math.sin(angle)*radius,
+          z: levelZ(n.level), fz: levelZ(n.level), degree: 0};
       });
-      edgesLayer.replaceChildren(edgeFragment);
-      fit();
-      schedule();
+      const byId = new Map(nodes.map(n => [n.id, n]));
+      links = data.edges.filter(e => byId.has(e.from) && byId.has(e.to)).map(e => {
+        const source = byId.get(e.from), target = byId.get(e.to);
+        neighbors.get(source.id).add(target.id);
+        neighbors.get(target.id).add(source.id);
+        source.degree++;
+        target.degree++;
+        return {...e, source, target};
+      });
+      for (const n of nodes) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "map-label";
+        button.dataset.kind = n.kind;
+        button.textContent = n.shortLabel || kindNames[n.kind] || n.kind;
+        button.hidden = true;
+        button.setAttribute("aria-pressed", "false");
+        button.addEventListener("click", () => onSelect(n.id));
+        pen.font = (n.kind === "claim" ? "600 14px " : "400 13px ") + style.fontFamily;
+        n.labelWidth = Math.ceil(pen.measureText(button.textContent).width) + 16;
+        labels.append(button);
+        buttons.set(n.id, button);
+      }
+      fitOnSettle = fitOnTick = nodes.length > 0;
+      graph.graphData({nodes, links});
+      updateVisibility();
     },
     select(id) {
       if (selected === id) return;
+      buttons.get(selected)?.setAttribute("aria-pressed", "false");
       selected = id;
-      keepOnScreen(byId.get(id));
-      schedule();
+      buttons.get(id)?.setAttribute("aria-pressed", "true");
+      for (const [nodeId, button] of buttons) {
+        button.toggleAttribute("data-connected", Boolean(neighbors.get(id)?.has(nodeId)));
+      }
+      graph?.nodeColor(nodeColor).nodeVal(nodeSize).linkColor(linkColor).linkWidth(linkWidth)
+        .linkDirectionalArrowColor(linkColor);
+      repaint();
+    },
+    zoom(factor) {
+      if (!graph || !(factor > 0)) return;
+      fitOnTick = fitOnSettle = false;
+      const target = graph.controls().target;
+      const position = graph.camera().position.clone().sub(target).divideScalar(factor).add(target);
+      graph.cameraPosition(position, target, reducedMotion() ? 0 : 160);
+      repaint();
+    },
+    fit() { fit(reducedMotion() ? 0 : 280); },
+    setLayers(values) {
+      if (layers.size === values.length && values.every(level => layers.has(level))) return;
+      layers = new Set(values);
+      updateVisibility();
     },
     setFocus(id) {
       if (focus === id) return;
       focus = id;
-      if (autoFit) fit();
-      schedule();
+      updateVisibility();
     },
-    setLayers(values) {
-      if (levels.size === values.length && values.every(value=>levels.has(value))) return;
-      levels = new Set(values);
-      if (autoFit) fit();
-      schedule();
-    },
-    zoom(factor) {
-      if (Number.isFinite(factor) && factor > 0) zoomAt(factor,width/2,height/2);
-    },
-    fit,
   };
 }

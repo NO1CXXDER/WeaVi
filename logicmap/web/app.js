@@ -167,7 +167,7 @@ function renderOverview(visible) {
   const nodes = claims.length ? claims : visible;
   el('inspector-heading').textContent = claims.length ? '주장 비교' : '노드 목록';
   if (!nodes.length) {
-    el('claim-overview').textContent = graph.nodes.length ? '표시할 노드 유형을 선택하세요.' : '';
+    el('claim-overview').textContent = graph.nodes.length ? '표시할 층을 선택하세요.' : '';
     return;
   }
   const evidence = new Set(graph.nodes.filter(node => node.kind === 'evidence').map(node => node.id));
@@ -203,9 +203,6 @@ function applyFilters() {
   }
   const visible = graph.nodes.filter(node =>
     levels.includes(node.level) && (!focus || neighborhood.has(node.id)));
-  if (graph.nodes.length) {
-    message('graph-message', visible.length ? '' : '아래에서 표시할 노드 유형을 선택하세요.');
-  }
   el('inspector-toggle').disabled = !graph.nodes.length;
   const inspecting = Boolean(selectedId);
   el('claim-overview').hidden = inspecting;
@@ -255,7 +252,7 @@ function centerSourceMark(source, mark) {
 async function selectNode(id) {
   const node = graph.nodes.find(item => item.id === id);
   if (!node) return;
-  const moveFocus = document.activeElement?.matches('.map-node, .overview-node, .connection');
+  const moveFocus = document.activeElement?.matches('.map-label, .overview-node, .connection');
   if (!selectedId || node.kind === 'claim') overviewOrigin = node.id;
   clearDetail();
   setPanel('inspector');
@@ -747,15 +744,11 @@ for (const name of ['inspector', 'chat']) {
   });
 }
 
-function clearMapSelection() {
+el('overview-back').addEventListener('click', () => {
   clearDetail();
   el('focus').checked = false;
   resetSourceWidth();
   applyFilters();
-}
-
-el('overview-back').addEventListener('click', () => {
-  clearMapSelection();
   graphView?.fit();
   const items = [...el('claim-overview').querySelectorAll('button')];
   (items.find(item => item.dataset.nodeId === overviewOrigin) ?? items[0])?.focus({preventScroll: true});
@@ -764,8 +757,9 @@ el('overview-back').addEventListener('click', () => {
 el('layers').addEventListener('change', event => {
   const selected = graph.nodes.find(node => node.id === selectedId);
   if (selected && !event.target.checked && selected.level === Number(event.target.value)) {
-    clearMapSelection();
-    return;
+    clearDetail();
+    el('focus').checked = false;
+    resetSourceWidth();
   }
   applyFilters();
 });
@@ -776,11 +770,11 @@ el('fit').addEventListener('click', () => graphView?.fit());
 
 resetView(null);
 import('./graph.js').then(({ createGraph }) => {
-  graphView = createGraph(el('graph'), selectNode, kinds, clearMapSelection);
+  graphView = createGraph(el('graph'), selectNode, kinds);
   graphView.setData(graph);
   applyFilters();
 }).catch(() => {
-  el('graph').textContent = '지도를 열 수 없어요. 왼쪽 노드 목록에서 원문을 확인하세요.';
+  el('graph').textContent = '3D 화면을 열 수 없습니다. 노드 목록에서 원문을 확인하세요.';
 });
 
 try { token = sessionStorage.getItem(sessionKey) ?? ''; } catch { /* Optional tab storage. */ }
