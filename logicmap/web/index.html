@@ -179,31 +179,36 @@
                 <h2 id="chat-heading" tabindex="-1">대화</h2>
                 <button id="chat-close" class="quiet" type="button" aria-label="대화 패널 닫기" title="대화 패널 닫기">×</button>
               </header>
-              <p id="chat-empty">아직 이 논문에 대한 질문이 없어요.</p>
-              <section id="answer" aria-label="프롬프트 결과" hidden>
-                <div id="answer-history"></div>
-                <p id="answer-question"></p>
-                <p id="answer-text"></p>
-                <div id="answer-sources"></div>
-              </section>
+              <div id="chat-scroll" tabindex="0" role="region" aria-label="논문 대화 내역">
+                <p id="chat-empty">아직 이 논문에 대한 질문이 없어요.</p>
+                <section id="answer" aria-label="프롬프트 결과" hidden>
+                  <div id="answer-history"></div>
+                  <p id="answer-question"></p>
+                  <p id="answer-text"></p>
+                  <div id="answer-sources"></div>
+                </section>
+              </div>
+              <div id="chat-composer-slot"></div>
             </aside>
           </div>
         </div>
 
-        <div class="composer-dock">
-          <form id="composer" aria-label="논문 프롬프트">
-            <input type="file" id="composer-file" accept=".pdf,.md,.txt" hidden />
-            <div class="attachment">
-              <span id="attachment-name" hidden></span>
-              <button id="remove-attachment" type="button" aria-label="첨부 취소" title="첨부 취소" hidden>×</button>
-            </div>
-            <div class="composer-row">
-              <button id="attach" type="button" aria-label="논문 첨부" title="논문 첨부">+</button>
-              <textarea id="prompt" maxlength="2000" rows="1" aria-label="논문 프롬프트" placeholder="논문에 대해 물어보세요"></textarea>
-              <button id="send-prompt" type="submit" aria-label="보내기" title="보내기"><span class="send-arrow" aria-hidden="true"></span></button>
-            </div>
-          </form>
-          <p id="composer-status" role="status" tabindex="0"></p>
+        <div id="landing-composer-slot">
+          <div class="composer-dock">
+            <form id="composer" aria-label="논문 프롬프트">
+              <input type="file" id="composer-file" accept=".pdf,.md,.txt" hidden />
+              <div class="attachment">
+                <span id="attachment-name" hidden></span>
+                <button id="remove-attachment" type="button" aria-label="첨부 취소" title="첨부 취소" hidden>×</button>
+              </div>
+              <div class="composer-row">
+                <button id="attach" type="button" aria-label="논문 첨부" title="논문 첨부">+</button>
+                <textarea id="prompt" maxlength="2000" rows="1" aria-label="논문 프롬프트" placeholder="논문에 대해 물어보세요"></textarea>
+                <button id="send-prompt" type="submit" aria-label="보내기" title="보내기"><span class="send-arrow" aria-hidden="true"></span></button>
+              </div>
+            </form>
+            <p id="composer-status" role="status" tabindex="0"></p>
+          </div>
         </div>
       </section>
     </main>

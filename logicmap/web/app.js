@@ -307,16 +307,18 @@ function resetView(id) {
   const selected = documents.find(doc => doc.documentId === id);
   const isNote = selected?.type === 'note';
   loadedNoteId = null;
-  composer.openDocument(selected);
-  el('inspector-toggle').hidden = !selected || isNote;
-  el('chat-toggle').hidden = !selected || isNote;
   setPanel(null);
   panelScroll.inspector = panelScroll.chat = 0;
+  composer.openDocument(selected);
+  const hasPaper = Boolean(selected && !isNote);
+  el('inspector-toggle').hidden = !hasPaper;
+  el('chat-toggle').hidden = !hasPaper;
   resetSourceWidth();
   el('doc-title').textContent = selected?.title ?? '문서를 선택하세요';
   el('note-content').textContent = '';
   el('note-reader').hidden = !isNote;
   el('graph-reader').hidden = isNote;
+  if (hasPaper) setPanel('chat');
   el('node-library').hidden = isNote;
   el('export-md').hidden = !selected;
   el('export-md').disabled = false;
@@ -381,14 +383,12 @@ function openDocument(doc) {
   return syncDocument(doc);
 }
 
-async function refresh(preferredId = null) {
+async function refresh() {
   const revision = ++listRevision;
-  const previousView = viewRequest.signal;
   const data = await request('/documents');
   if (revision !== listRevision || !token) return;
   documents = data;
-  const target = previousView.aborted ? documentId : preferredId ?? documentId;
-  const doc = data.find(item => item.documentId === target)
+  const doc = data.find(item => item.documentId === documentId)
     ?? data.find(item => item.state === 'done') ?? data[0];
   renderDocuments();
   if (doc) await openDocument(doc);
@@ -468,11 +468,15 @@ async function uploadFile(file, analysisFocus = '') {
     const result = await request('/documents', { method: 'POST', body });
     if (credential !== token) return;
     message('upload-feedback', file.name + ' 업로드 완료');
-    try {
-      await refresh(signal.aborted ? null : result.documentId);
-    } catch (error) {
-      if (credential === token) message('upload-feedback', '업로드 완료 · ' + displayError(error));
-    }
+    // The upload response identifies the new paper even before the next list refresh.
+    ++listRevision;
+    const paper = {
+      documentId: result.documentId, jobId: result.jobId, title: file.name,
+      type: file.name.split('.').pop().toLowerCase(), state: 'uploaded',
+    };
+    documents = [paper, ...documents.filter(doc => doc.documentId !== paper.documentId)];
+    if (!signal.aborted) await openDocument(paper);
+    else renderDocuments();
     clearTimeout(timer);
     if (credential === token) timer = setTimeout(poll, 1000);
   } finally {
@@ -620,11 +624,15 @@ function resetSourceWidth() {
   el('source-expand').textContent = '원문 넓게 보기';
 }
 
+function panelScroller(name) {
+  return el(name === 'chat' ? 'chat-scroll' : 'inspector-panel');
+}
+
 function setPanel(name) {
   if (name === activePanel) return;
   if (activePanel) {
     const previous = el(activePanel + '-panel');
-    panelScroll[activePanel] = previous.scrollTop;
+    panelScroll[activePanel] = panelScroller(activePanel).scrollTop;
     previous.hidden = true;
     el(activePanel + '-toggle').setAttribute('aria-expanded', 'false');
   }
@@ -633,7 +641,7 @@ function setPanel(name) {
   const panel = el(name + '-panel');
   panel.hidden = false;
   el(name + '-toggle').setAttribute('aria-expanded', 'true');
-  panel.scrollTop = panelScroll[name];
+  panelScroller(name).scrollTop = panelScroll[name];
   if (name === 'inspector' && pendingSourceScroll) {
     centerSourceMark(el('source'), el('source').querySelector('mark'));
     pendingSourceScroll = false;

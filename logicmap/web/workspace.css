@@ -302,6 +302,23 @@ mark { background: #075ba8; color: #fff; }
 #note-reader { max-width: 920px; padding: 20px 0; }
 #note-content { font: inherit; line-height: 1.8; }
 #answer { min-width: 0; padding: 16px 0 8px; overflow-wrap: anywhere; }
+#chat-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+  padding-bottom: 0;
+}
+#chat-scroll {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+#chat-composer-slot .composer-dock { padding: 8px 0; background: var(--sidebar); }
+#landing-composer-slot:not(:has(> .composer-dock)) { display: none; }
 #chat-empty { margin: 16px 0; color: var(--ink-muted); font-size: 14px; }
 #chat-empty:has(+ #answer:not([hidden])) { display: none; }
 #answer-sources { display: grid; gap: 4px; margin-top: 10px; }
@@ -389,6 +406,7 @@ dialog input, dialog textarea {
   .map-footer { align-content: safe center; overflow-y: auto; }
   .composer-dock {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1.6rem;
     align-content: end;
     padding-bottom: max(4px, env(safe-area-inset-bottom));
@@ -427,6 +445,7 @@ dialog input, dialog textarea {
   .map-footer, .map-meta { padding-inline: 10px; }
   .map-actions { bottom: 8px; right: 8px; }
   .composer-dock { padding-inline: 8px; }
+  #chat-panel { height: calc(100dvh - 80px); }
   .reading-layout:has(> .inspector:not([hidden])) { display: block; }
   .inspector {
     position: fixed; z-index: 3; top: 52px; right: 8px; width: min(370px, calc(100vw - var(--rail-width) - 16px));

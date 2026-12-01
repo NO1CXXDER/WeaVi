@@ -31,6 +31,7 @@ export function createComposer({request, upload, requireLogin, displayError, ope
   let historyError = false;
 
   const form = el('composer');
+  const dock = form.closest('.composer-dock');
   const prompt = el('prompt');
   const picker = el('composer-file');
 
@@ -41,8 +42,8 @@ export function createComposer({request, upload, requireLogin, displayError, ope
 
   function update() {
     prompt.placeholder = selectedFile ? '지도에서 집중할 분석 주제 (선택)' :
-      documentId ? '이 논문에 대해 물어보세요' : '논문을 첨부해 분석을 시작하세요';
-    prompt.disabled = sending || (!documentId && !selectedFile);
+      documentId ? '이 논문에 대해 물어보세요' : '논문을 첨부하고 분석 주제를 입력하세요';
+    prompt.disabled = sending;
     el('attach').disabled = sending;
     el('remove-attachment').disabled = sending;
     el('attachment-name').hidden = el('remove-attachment').hidden = !selectedFile;
@@ -104,6 +105,8 @@ export function createComposer({request, upload, requireLogin, displayError, ope
     view = new AbortController();
     clearTimeout(pollTimer);
     documentId = doc && doc.type !== 'note' ? doc.documentId : null;
+    const slot = el(documentId ? 'chat-composer-slot' : 'landing-composer-slot');
+    if (dock.parentElement !== slot) slot.append(dock);
     prompt.value = '';
     selectedFile = null;
     status('');
@@ -178,8 +181,8 @@ export function createComposer({request, upload, requireLogin, displayError, ope
         const panel = el('chat-panel');
         if (!panel.hidden) {
           const top = el('answer-question').getBoundingClientRect().top;
-          const header = panel.querySelector('.inspector-head').getBoundingClientRect();
-          panel.scrollTop += top - header.bottom - 8;
+          const thread = el('chat-scroll');
+          thread.scrollTop += top - thread.getBoundingClientRect().top - 8;
         }
         await loadHistory();
       }
