@@ -44,7 +44,7 @@ export function createGraph(container, onSelect, kindNames, onBackground) {
   let graph;
   let nodes = [], links = [];
   let selected = null, focus = null, layers = new Set([1, 2, 3]);
-  let frame = 0, fitOnTick = false, fitOnSettle = false;
+  let frame = 0, fitOnTick = false;
   const neighbors = new Map();
   const buttons = new Map();
   const pen = guides.getContext("2d");
@@ -285,7 +285,8 @@ export function createGraph(container, onSelect, kindNames, onBackground) {
       .linkColor(linkColor).linkOpacity(.9)
       .linkWidth(linkWidth)
       .linkDirectionalArrowColor(linkColor).linkDirectionalArrowLength(3).linkDirectionalArrowRelPos(.8)
-      .warmupTicks(42).cooldownTicks(50)
+      // Settle the layout before the first visible fit so orbiting never triggers a second zoom.
+      .warmupTicks(92).cooldownTicks(1)
       .onNodeClick(n => onSelect(n.id))
       .onBackgroundClick(() => onBackground?.())
       .onEngineTick(() => {
@@ -295,16 +296,13 @@ export function createGraph(container, onSelect, kindNames, onBackground) {
         }
         repaint();
       })
-      .onEngineStop(() => {
-        if (fitOnSettle) { fitOnSettle = false; fit(); }
-        repaint();
-      });
+      .onEngineStop(repaint);
     orbitAxis = graph.camera().up.clone().set(0, 0, 1);
     graph.camera().up.set(0, 0, 1);
     graph.cameraPosition({x: 85, y: -360, z: 145}, {x: 0, y: 0, z: 0});
     graph.controls().update();
     graph.controls().addEventListener("change", repaint);
-    graph.controls().addEventListener("start", () => { interacting = true; fitOnTick = fitOnSettle = false; });
+    graph.controls().addEventListener("start", () => { interacting = true; fitOnTick = false; });
     graph.controls().addEventListener("end", () => { interacting = false; resumeAfter = performance.now() + 350; });
     for (const light of graph.lights()) {
       if (light.isAmbientLight) light.intensity = 1.0;
@@ -413,7 +411,7 @@ export function createGraph(container, onSelect, kindNames, onBackground) {
         labels.append(button);
         buttons.set(n.id, button);
       }
-      fitOnSettle = fitOnTick = nodes.length > 0;
+      fitOnTick = nodes.length > 0;
       graph.graphData({nodes, links});
       updateVisibility();
     },
@@ -431,7 +429,7 @@ export function createGraph(container, onSelect, kindNames, onBackground) {
     },
     zoom(factor) {
       if (!graph || !(factor > 0)) return;
-      fitOnTick = fitOnSettle = false;
+      fitOnTick = false;
       const target = graph.controls().target;
       const position = graph.camera().position.clone().sub(target).divideScalar(factor).add(target);
       resumeAfter = performance.now() + 180;
