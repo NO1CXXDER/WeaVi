@@ -94,8 +94,8 @@ export function createGraph(container, onSelect, kindNames, onBackground) {
   }
 
   function linkWidth(link) {
-    if (selected) return touches(link, selected) ? 1.5 : .35;
-    return link.relation === "cites" ? .45 : .85;
+    if (selected) return touches(link, selected) ? 1.8 : .55;
+    return link.relation === "cites" ? .65 : 1.05;
   }
 
   function project(node) {
