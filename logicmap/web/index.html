@@ -11,6 +11,21 @@
     <script type="module" src="/assets/app.js"></script>
   </head>
   <body>
+    <dialog id="brand-splash" aria-label="WeaVi">
+      <img src="/assets/weavi-logo.png" width="707" height="127" alt="" fetchpriority="high" />
+    </dialog>
+    <script>
+      if (performance.getEntriesByType('navigation')[0]?.type === 'reload') {
+        const splash = document.getElementById('brand-splash');
+        splash.showModal();
+        const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const reveal = splash.animate(
+          [{opacity: 1}, {opacity: reduced ? 1 : 0}],
+          {delay: 650, duration: reduced ? 0 : 200, fill: 'forwards'}
+        );
+        reveal.finished.then(() => splash.close());
+      }
+    </script>
     <nav class="rail" aria-label="작업공간 도구">
       <img class="rail-logo" src="/assets/weavi-icon.png" width="64" height="64" alt="WeaVi" />
       <button id="sidebar-toggle" class="rail-button" type="button" aria-controls="library" aria-expanded="false" aria-label="사이드바 펼치기" title="사이드바 펼치기">

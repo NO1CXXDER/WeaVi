@@ -600,3 +600,21 @@ dialog input, dialog textarea {
   #graph-reader.analyzing #node-tools { right: 12px; bottom: 10px; gap: 6px; }
   .analyzing #node-tools button { width: 44px; height: 44px; }
 }
+
+#brand-splash[open] {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: white;
+}
+#brand-splash::backdrop { background: transparent; backdrop-filter: none; }
+#brand-splash img { width: min(240px, 54vw); height: auto; }

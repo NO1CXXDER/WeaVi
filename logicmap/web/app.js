@@ -91,7 +91,9 @@ function button(className, click) {
   return result;
 }
 
-function openAuth(text = '') {
+async function openAuth(text = '') {
+  const splash = el('brand-splash');
+  if (splash.open) await new Promise(resolve => splash.addEventListener('close', resolve, {once: true}));
   message('auth-message', text);
   el('auth-cancel').hidden = !token;
   if (!el('auth-dialog').open) el('auth-dialog').showModal();
