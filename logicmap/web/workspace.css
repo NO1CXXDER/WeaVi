@@ -23,6 +23,8 @@
   --limitation: #787876;
   --method: #91918e;
   accent-color: var(--accent);
+  --control-radius: 10px;
+  --card-radius: 14px;
   --rail-width: 64px;
   --library-width: clamp(212px, 19vw, 270px);
   --gutter: clamp(16px, 3vw, 56px);
@@ -162,7 +164,7 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
 .primary:disabled, #send-prompt:disabled { background: var(--hover); color: var(--subtle); opacity: 1; }
 .dropzone { padding: 4px; border-radius: 3px; text-align: center; }
 .dropzone.drag-over { outline: 2px solid var(--focus); }
-.upload { width: 100%; min-height: 44px; }
+.upload { border-radius: var(--control-radius); width: 100%; min-height: 44px; }
 .plus { font-size: 20px; }
 .dropzone small { display: block; margin: 5px 0; color: var(--subtle); font-size: 11px; }
 .library-group { margin-top: 18px; }
@@ -187,7 +189,7 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
 }
 .project-option {
   display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1;
-  padding: 7px 8px; border-radius: 3px; text-align: left; font-size: 14px;
+  padding: 7px 8px; border-radius: var(--control-radius); text-align: left; font-size: 14px;
 }
 .project-option .project-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-option::after {
@@ -212,15 +214,14 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
   font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--control-line);
   border-radius: 3px; padding: 5px 8px;
 }
-#document-sort { font-size: 12px; }
-#document-sort { font-weight: 700; }
+#document-sort { font-size: 12px; font-weight: 700; border-radius: var(--control-radius); }
 #library > details.library-group > summary { font-size: 15px; font-weight: 800; color: var(--ink); }
 #project-destination, #session-document { width: 100%; }
 #session-upload { margin-right: auto; }
 .project-sessions { margin: 0 0 4px 14px; padding-left: 6px; border-left: 1px solid var(--line); }
 .session-option {
   min-width: 0; flex: 1; padding: 7px 8px; text-align: left; overflow: hidden;
-  white-space: nowrap; text-overflow: ellipsis; border-radius: 3px; font-size: 14px;
+  white-space: nowrap; text-overflow: ellipsis; border-radius: var(--control-radius); font-size: 14px;
 }
 .session-option:hover { background: var(--soft); }
 .session-option[aria-current="true"] { background: var(--selected); border-inline-start: 2px solid var(--accent); }
@@ -231,10 +232,10 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
 #project-delete { margin-right: auto; color: var(--accent); }
 #project-delete-message { margin-block: 12px; overflow-wrap: anywhere; font-size: 14px; }
 #library-dialog h2, #session-dialog h2 { font-size: 20px; }
-.count { padding: 0 6px; font-variant-numeric: tabular-nums; }
+.count { border-radius: 999px; padding: 0 6px; font-variant-numeric: tabular-nums; }
 .document-list, .node-list { display: grid; gap: 3px; }
 .document, .node-option, .connections button {
-  display: block; width: 100%; padding: 8px; border-radius: 3px;
+  display: block; width: 100%; padding: 8px; border-radius: var(--control-radius);
   text-align: left; overflow-wrap: anywhere;
 }
 .document:hover, .node-option:hover, .connections button:hover, .overview-node:hover { background: var(--soft); }
@@ -526,7 +527,7 @@ dialog input, dialog textarea {
 }
 
 .menu-tools { display: grid; gap: 4px; margin-block: 10px; }
-.menu-tools button { width: 100%; margin: 0 !important; text-align: left; padding: 7px 12px; border-radius: 3px; }
+.menu-tools button { width: 100%; margin: 0 !important; text-align: left; padding: 7px 12px; border-radius: var(--control-radius); }
 .menu-tools .quiet { background: transparent; color: var(--ink); }
 .menu-tools .quiet:hover:enabled, .menu-tools .quiet:focus-visible { background: var(--soft); }
 .menu-tools .quiet[aria-expanded="true"] { color: var(--accent); }
@@ -539,7 +540,7 @@ dialog input, dialog textarea {
   body { display: block; }
   .rail { position: fixed; inset: 8px auto auto 8px; background: transparent; border: 0; padding: 0; z-index: 12; }
   .workspace, .workspace.folded { display: block; height: 100%; }
-  .library { position: fixed; inset: 56px auto 12px 8px; width: 285px; z-index: 10; border: 1px solid var(--line); border-radius: 3px; }
+  .library { position: fixed; inset: 56px auto 12px 8px; width: 285px; z-index: 10; border: 1px solid var(--line); border-radius: var(--card-radius); }
   .document-workspace { height: 100%; position: relative; }
   .document-header { position: absolute; z-index: 4; top: 8px; left: 60px; max-width: calc(100% - 84px); padding: 3px 12px; background: var(--surface); }
   .workspace-scroll { grid-row: 2; padding: 0; }
@@ -560,7 +561,7 @@ dialog input, dialog textarea {
 #draft-targets input { width: auto; }
 #draft-form textarea { width: 100%; resize: vertical; }
 #node-tools { position: absolute; z-index: 4; right: 18px; bottom: 18px; display: flex; align-items: center; gap: 12px; pointer-events: none; }
-#node-tools button { width: 60px; height: 60px; display: grid; place-items: center; border-radius: 3px; color: var(--ink); background: var(--surface); border: 1px solid var(--control-line); touch-action: none; pointer-events: auto; cursor: grab; }
+#node-tools button { width: 60px; height: 60px; display: grid; place-items: center; border-radius: var(--control-radius); color: var(--ink); background: var(--surface); border: 1px solid var(--control-line); touch-action: none; pointer-events: auto; cursor: grab; }
 #node-tools button:hover, #node-tools button[aria-pressed=true] { color: var(--accent); border-color: currentColor; }
 #node-tools svg { width: 29px; height: 29px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 #node-tools button.dragging { z-index: 1; opacity: .78; pointer-events: none; cursor: grabbing; }
@@ -663,7 +664,7 @@ dialog input, dialog textarea {
 }
 .overview-node {
   grid-column: 1; min-width: 0; padding: 10px 12px; text-align: left;
-  background: var(--surface); border: 1px solid var(--line); border-radius: 3px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--card-radius);
 }
 .flow-target { grid-column: 3; display: grid; align-content: center; border-color: var(--control-line); }
 .flow-link {
