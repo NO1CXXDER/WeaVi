@@ -172,20 +172,14 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
   overflow-wrap: anywhere;
   cursor: pointer; color: var(--ink-muted); padding: 8px 4px; font-size: 13px; font-weight: 600;
 }
-.library-heading, .library-row {
+.library-row {
   display: flex; align-items: center; gap: 3px; min-width: 0;
 }
-.library-heading { justify-content: space-between; padding: 0 4px 4px; }
-.library-heading h2 { font-size: 13px; color: var(--ink-muted); font-weight: 600; }
-#projects-toggle {
-  display: inline-flex; align-items: center; gap: 9px; min-height: 32px;
-  padding: 0 4px; background: transparent; color: inherit; font: inherit; font-size: 15px;
-}
-#projects-toggle::after, .document-library > summary::after {
+.document-library > summary::after {
   content: ""; width: 7px; height: 7px; border: solid currentColor;
   border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg);
 }
-#projects-toggle[aria-expanded="true"]::after, .document-library[open] > summary::after { transform: translateY(-2px) rotate(45deg); }
+.document-library[open] > summary::after { transform: translateY(-2px) rotate(45deg); }
 
 .library-action {
   display: grid; place-items: center; width: 30px; height: 30px; flex: none;
@@ -197,30 +191,10 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
 @media (hover: none) {
   .library-row .library-action { opacity: 1; }
 }
-.project-option {
-  display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1;
-  padding: 7px 8px; border-radius: var(--control-radius); text-align: left; font-size: 14px;
-}
-.project-option .project-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.project-option::after {
-  content: ""; flex: none; width: 5px; height: 5px; margin-left: auto;
-  border-right: 1px solid currentColor; border-bottom: 1px solid currentColor; transform: rotate(-45deg);
-}
-.project-option[aria-expanded="true"]::after { transform: rotate(45deg); }
-.project-option:hover { background: var(--soft); }
-.project-option[aria-expanded="true"] { background: var(--selected); color: var(--accent); }
-.folder-icon {
-  position: relative; display: inline-block; flex: none; width: 14px; height: 10px;
-  border: 1px solid currentColor; border-radius: 2px; color: var(--ink-muted);
-}
-.folder-icon::before {
-  content: ""; position: absolute; width: 6px; height: 2px; top: -4px; left: -1px;
-  border: 1px solid currentColor; border-bottom: none; border-radius: 2px 2px 0 0;
-}
 .document-library { position: relative; }
 .document-library[open] > summary { width: fit-content; max-width: calc(100% - 90px); }
 .library-sort { position: absolute; top: 0; right: 0; height: 36px; display: flex; align-items: center; }
-#document-sort, #project-destination, #session-document {
+#document-sort {
   font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--control-line);
   border-radius: 3px; padding: 5px 8px;
 }
@@ -228,21 +202,17 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
 .document-library > summary { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 8px; list-style: none; font-size: 15px; }
 .document-library > summary::-webkit-details-marker { display: none; }
 .canvas-caption .switch-label { pointer-events: auto; }
-#project-destination, #session-document { width: 100%; }
-#session-upload { margin-right: auto; }
-.project-sessions { margin: 0 0 4px 14px; padding-left: 6px; border-left: 1px solid var(--line); }
+.paper-sessions { margin: 0 0 4px 14px; padding-left: 6px; border-left: 1px solid var(--line); }
 .session-option {
   min-width: 0; flex: 1; padding: 7px 8px; text-align: left; overflow: hidden;
   white-space: nowrap; text-overflow: ellipsis; border-radius: var(--control-radius); font-size: 14px;
 }
 .session-option:hover { background: var(--soft); }
 .session-option[aria-current="true"] { background: var(--selected); border-inline-start: 2px solid var(--accent); }
-.project-sessions .library-empty { display: block; }
+.paper-sessions .library-empty { display: block; }
 .document-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
 .document-date, .library-empty { font-size: 11px; color: var(--subtle); }
 .library-empty { padding: 10px 4px; }
-#project-delete { margin-right: auto; color: var(--accent); }
-#project-delete-message { margin-block: 12px; overflow-wrap: anywhere; font-size: 14px; }
 #library-dialog h2, #session-dialog h2 { font-size: 20px; }
 .count { border-radius: 999px; padding: 0 6px; font-variant-numeric: tabular-nums; }
 .document-list, .node-list { display: grid; gap: 3px; }
@@ -677,3 +647,8 @@ dialog input, dialog textarea {
 #flow-content svg { display: block; margin-inline: auto; max-width: none; }
 #flow-content .node { cursor: pointer; }
 #flow-content .node:focus-visible { outline: 2px solid var(--accent); }
+
+.paper-row .document { flex: 1; min-width: 0; }
+.paper-toggle { flex: none; width: 24px; height: 34px; padding: 0; color: var(--ink-muted); }
+.paper-toggle::after { content: ""; display: inline-block; width: 7px; height: 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+.paper-toggle[aria-expanded="true"]::after { transform: rotate(45deg); }

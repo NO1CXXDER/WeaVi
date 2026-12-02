@@ -36,7 +36,7 @@ function span(className, text) {
 }
 
 export function createLibrary({request, refresh, openDocument, openSession, newSession, requireLogin, displayError, states}) {
-  let view = {documents: [], projects: [], sessions: [], documentId: null, sessionId: null};
+  let view = {documents: [], sessions: [], documentId: null, sessionId: null};
   const expanded = new Set();
   let sort = readPreference('localStorage', sortKey, 'newest') === 'oldest' ? 'oldest' : 'newest';
   let listKey, editor = null, saving = false;
@@ -70,46 +70,13 @@ export function createLibrary({request, refresh, openDocument, openSession, newS
     item.dataset.sessionId = session.sessionId;
     item.title = session.title;
     if (view.sessionId === session.sessionId) item.setAttribute('aria-current', 'true');
-    const more = action('session-manage', session.title + ' 대화 관리', () => edit('session', session));
+    const more = action('session-manage', session.title + ' 대화 관리', () => edit(session));
     more.dataset.sessionId = session.sessionId;
     row.append(item, more);
     return row;
   }
 
-  function projectFolder(project, sessions) {
-    const folder = document.createElement('div');
-    const row = document.createElement('div');
-    row.className = 'library-row';
-    const children = document.createElement('div');
-    children.className = 'project-sessions';
-    children.id = 'project-sessions-' + project.projectId;
-    children.hidden = !expanded.has(project.projectId);
-    const item = control('project-option', '', () => {
-      children.hidden = !children.hidden;
-      item.setAttribute('aria-expanded', String(!children.hidden));
-      if (children.hidden) expanded.delete(project.projectId);
-      else expanded.add(project.projectId);
-    });
-    item.dataset.projectId = project.projectId;
-    item.title = project.name;
-    item.setAttribute('aria-controls', children.id);
-    item.setAttribute('aria-expanded', String(!children.hidden));
-    const icon = span('folder-icon', '');
-    icon.setAttribute('aria-hidden', 'true');
-    item.append(icon, span('project-name', project.name));
-    const create = action('session-new', project.name + '에서 새 대화', () => newSession(project));
-    create.textContent = '+';
-    create.dataset.projectId = project.projectId;
-    const more = action('project-manage', project.name + ' 프로젝트 관리', () => edit('rename', project));
-    more.dataset.projectId = project.projectId;
-    row.append(item, create, more);
-    children.append(...sessions.map(sessionRow));
-    if (!sessions.length) children.append(span('library-empty', '대화 없음'));
-    folder.append(row, children);
-    return folder;
-  }
-
-  function documentRow(doc, duplicateTitle) {
+  function documentRow(doc, duplicateTitle, conversations) {
     const item = control('document', '', () => openDocument(doc));
     item.dataset.documentId = doc.documentId;
     item.dataset.state = doc.state ?? '';
@@ -127,27 +94,45 @@ export function createLibrary({request, refresh, openDocument, openSession, newS
       meta.append(date);
     }
     item.append(span('document-title', doc.title), meta);
-    return item;
+    const group = document.createElement('div');
+    const row = document.createElement('div');
+    row.className = 'library-row paper-row';
+    const children = document.createElement('div');
+    children.className = 'paper-sessions';
+    children.id = 'paper-chats-' + doc.documentId;
+    children.hidden = !expanded.has(doc.documentId);
+    const toggle = control('paper-toggle', '', () => {
+      children.hidden = !children.hidden;
+      if (children.hidden) expanded.delete(doc.documentId);
+      else expanded.add(doc.documentId);
+      toggle.setAttribute('aria-expanded', String(!children.hidden));
+    });
+    toggle.dataset.documentId = doc.documentId;
+    toggle.setAttribute('aria-label', doc.title + ' 대화 목록');
+    toggle.setAttribute('aria-controls', children.id);
+    toggle.setAttribute('aria-expanded', String(!children.hidden));
+    const create = action('session-new', doc.title + '에서 새 대화', () => newSession(doc));
+    create.textContent = '+';
+    create.dataset.documentId = doc.documentId;
+    row.append(toggle, item, create);
+    children.append(...conversations.map(sessionRow));
+    if (!conversations.length) children.append(span('library-empty', '대화 없음'));
+    group.append(row, children);
+    return group;
   }
 
-  function render({documents = [], projects = [], sessions = [], documentId = null, sessionId = null} = {}) {
-    projects ??= [];
-    sessions ??= [];
-    if (sessionId && sessionId !== view.sessionId) {
-      const active = sessions.find(session => session.sessionId === sessionId);
-      if (active?.projectId) expanded.add(active.projectId);
-    }
-    view = {documents, projects, sessions, documentId, sessionId};
+  function render({documents = [], sessions = [], documentId = null, sessionId = null} = {}) {
+    if (documentId && (documentId !== view.documentId || sessionId !== view.sessionId)) expanded.add(documentId);
+    view = {documents, sessions, documentId, sessionId};
     const key = JSON.stringify([view, sort]);
     if (key === listKey) return;
     listKey = key;
-    const list = el('project-list'), paperSessions = el('paper-session-list'), docs = el('documents');
+    const paperSessions = el('paper-session-list'), docs = el('documents');
     const previous = document.activeElement;
-    const restore = [list, paperSessions, docs].find(container => container.contains(previous));
-    const folders = new Map(projects.map(project => [project.projectId, []]));
-    for (const session of sessions) folders.get(session.projectId)?.push(session);
-    list.replaceChildren(...projects.map(project => projectFolder(project, folders.get(project.projectId))));
-    const conversations = sessions.filter(s => s.documentId === documentId);
+    const restore = [paperSessions, docs].find(container => container.contains(previous));
+    const byPaper = new Map(documents.map(doc => [doc.documentId, []]));
+    for (const session of sessions) byPaper.get(session.documentId)?.push(session);
+    const conversations = byPaper.get(documentId) ?? [];
     paperSessions.replaceChildren(...conversations.map(sessionRow));
     el('paper-sessions').hidden = !conversations.length;
     const visible = sortedDocuments(documents);
@@ -157,41 +142,24 @@ export function createLibrary({request, refresh, openDocument, openSession, newS
       titles.add(doc.title);
     }
     el('doc-count').textContent = visible.length;
-    docs.replaceChildren(...visible.map(doc => documentRow(doc, duplicates.has(doc.title))));
+    docs.replaceChildren(...visible.map(doc => documentRow(doc, duplicates.has(doc.title), byPaper.get(doc.documentId))));
     if (!visible.length) docs.append(span('library-empty', '표시할 문서가 없습니다.'));
     if (restore) {
       const buttons = [...restore.querySelectorAll('button')];
       const replacement = buttons.find(btn => btn.className === previous.className &&
-        (btn.dataset.sessionId ?? btn.dataset.documentId ?? btn.dataset.projectId) ===
-        (previous.dataset.sessionId ?? previous.dataset.documentId ?? previous.dataset.projectId));
-      (replacement && !replacement.closest('[hidden]') ? replacement : el('project-new')).focus({preventScroll: true});
+        (btn.dataset.sessionId ?? btn.dataset.documentId) ===
+        (previous.dataset.sessionId ?? previous.dataset.documentId));
+      (replacement && !replacement.closest('[hidden]') ? replacement : el('document-sort')).focus({preventScroll: true});
     }
   }
 
-  function edit(mode, target = null) {
+  function edit(session) {
     if (!requireLogin()) return;
-    editor = {mode, target};
-    const chat = mode === 'session', deleting = mode === 'delete', creating = mode === 'create';
+    editor = session;
     el('library-error').textContent = '';
-    el('library-dialog-title').textContent = chat ? '대화 관리' : deleting ? '프로젝트 삭제' : creating ? '새 프로젝트' : '프로젝트 관리';
-    el('library-save').textContent = deleting ? '삭제' : creating ? '만들기' : '저장';
-    el('project-name-label').textContent = chat ? '대화 이름' : '프로젝트 이름';
-    el('project-name-field').hidden = deleting;
-    el('project-name').required = !deleting;
-    el('project-name').value = chat ? target.title : target?.name ?? '';
-    el('project-move-field').hidden = !chat;
-    el('project-delete').hidden = mode !== 'rename';
-    el('project-delete-message').hidden = !deleting;
-    if (deleting) el('project-delete-message').textContent =
-      '‘' + target.name + '’ 폴더를 삭제할까요? 대화는 각 논문의 ‘대화 목록’에서 다시 열 수 있습니다.';
-    if (chat) {
-      const select = el('project-destination');
-      select.replaceChildren(new Option('프로젝트 밖', ''), ...view.projects.map(p => new Option(p.name, p.projectId)));
-      select.value = target.projectId ?? '';
-    }
-    if (!dialog.open) dialog.showModal();
-    if (deleting) el('library-cancel').focus();
-    else el('project-name').select();
+    el('rename-session').value = session.title;
+    dialog.showModal();
+    el('rename-session').select();
   }
 
   function setSaving(value) {
@@ -203,34 +171,16 @@ export function createLibrary({request, refresh, openDocument, openSession, newS
     event.preventDefault();
     if (!editor || saving) return;
     const active = editor;
-    const {mode, target} = active;
-    const name = el('project-name').value.trim();
-    if (mode !== 'delete' && !name) {
-      el('library-error').textContent = mode === 'session' ? '대화 이름을 입력하세요.' : '프로젝트 이름을 입력하세요.';
-      el('project-name').focus();
+    const name = el('rename-session').value.trim();
+    if (!name) {
+      el('library-error').textContent = '대화 이름을 입력하세요.';
       return;
     }
-    el('library-error').textContent = '';
     setSaving(true);
-    let reveal = null;
     try {
-      const json = (method, body) => ({method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-      if (mode === 'create') {
-        const project = await request('/projects', json('POST', {name}));
-        reveal = project.projectId;
-      } else if (mode === 'session') {
-        const destination = el('project-destination').value || null;
-        const changes = {};
-        if (name !== target.title) changes.title = name;
-        if (destination !== (target.projectId ?? null)) changes.projectId = destination;
-        if (Object.keys(changes).length) {
-          await request('/sessions/' + encodeURIComponent(target.sessionId), json('PATCH', changes));
-        }
-        reveal = destination;
-      } else {
-        const path = '/projects/' + encodeURIComponent(target.projectId);
-        await request(path, mode === 'delete' ? {method: 'DELETE'} : json('PATCH', {name}));
-      }
+      if (name !== active.title) await request('/sessions/' + encodeURIComponent(active.sessionId), {
+        method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({title: name}),
+      });
     } catch (error) {
       if (editor === active) el('library-error').textContent = displayError(error);
       return;
@@ -239,11 +189,6 @@ export function createLibrary({request, refresh, openDocument, openSession, newS
     }
     if (editor !== active) return;
     dialog.close();
-    if (reveal) {
-      expanded.add(reveal);
-      showProjects(true);
-    }
-    if (mode === 'delete') expanded.delete(target.projectId);
     try {
       await refresh();
     } catch {
@@ -251,13 +196,6 @@ export function createLibrary({request, refresh, openDocument, openSession, newS
     }
   }
 
-  function showProjects(open) {
-    el('project-list').hidden = !open;
-    el('projects-toggle').setAttribute('aria-expanded', String(open));
-  }
-  el('projects-toggle').addEventListener('click', () => showProjects(el('project-list').hidden));
-  el('project-new').addEventListener('click', () => edit('create'));
-  el('project-delete').addEventListener('click', () => edit('delete', editor.target));
   el('library-cancel').addEventListener('click', () => dialog.close());
   dialog.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
   dialog.addEventListener('close', () => { if (!dialog.open) editor = null; });

@@ -42,7 +42,6 @@ function numberNodes(nodes) {
 
 let token = '';
 let documents = [];
-let projects = null;
 let sessions = [];
 let activeSession = null;
 let nodeSession = null;
@@ -114,7 +113,6 @@ async function requestResponse(path, options = {}, credential = token) {
       ++listRevision;
       clearTimeout(timer);
       documents = [];
-      projects = null;
       sessions = [];
       sessionDialog.reset();
       library.reset();
@@ -146,7 +144,7 @@ function displayError(error) {
 }
 
 function renderDocuments() {
-  library.render({documents, projects, sessions, documentId, sessionId: activeSession?.sessionId ?? null});
+  library.render({documents, sessions, documentId, sessionId: activeSession?.sessionId ?? null});
 }
 
 function clearDetail() {
@@ -408,10 +406,10 @@ async function syncLibraryView() {
 }
 
 function fetchLibrary(options, credential) {
-  return Promise.all(['/documents', '/projects', '/sessions'].map(path => request(path, options, credential))).then(([docs, folders, chats]) => {
+  return Promise.all(['/documents', '/sessions'].map(path => request(path, options, credential))).then(([docs, chats]) => {
     const papers = docs.filter(doc => doc.type !== 'note' && doc.draftRevision == null);
     const ids = new Set(papers.map(doc => doc.documentId));
-    return [papers, folders, chats.filter(chat => ids.has(chat.documentId))];
+    return [papers, chats.filter(chat => ids.has(chat.documentId))];
   });
 }
 
@@ -419,7 +417,7 @@ async function refresh() {
   const revision = ++listRevision;
   const result = await fetchLibrary();
   if (revision !== listRevision || !token) return;
-  [documents, projects, sessions] = result;
+  [documents, sessions] = result;
   await syncLibraryView();
 }
 
@@ -448,7 +446,7 @@ async function connect(credential) {
   clearTimeout(timer);
   ++listRevision;
   remember(credential);
-  [documents, projects, sessions] = result;
+  [documents, sessions] = result;
   let restored;
   try {
     const savedId = sessionStorage.getItem(lastSessionKey);
@@ -539,9 +537,6 @@ const composer = createComposer({
 
 const sessionDialog = createSessionDialog({
   request, requireLogin, displayError,
-  papers: () => documents.filter(doc => doc.type !== 'note'),
-  selectedPaperId: () => documentId,
-  upload: file => uploadFile(file, '', false),
   onCreate: session => {
     ++listRevision;
     sessions = [session, ...sessions.filter(s => s.sessionId !== session.sessionId)];
@@ -550,7 +545,7 @@ const sessionDialog = createSessionDialog({
 });
 const library = createLibrary({
   request, refresh, openDocument: doc => openDocument(doc, defaultSessionFor(doc)),
-  openSession, newSession: project => sessionDialog.open(project), requireLogin, states, displayError,
+  openSession, newSession: paper => sessionDialog.open(paper), requireLogin, states, displayError,
 });
 document.addEventListener('pointerdown', event => {
   const picker = el('paper-sessions');
@@ -563,7 +558,7 @@ el('paper-sessions').addEventListener('keydown', event => {
   event.currentTarget.querySelector('summary').focus();
 });
 el('new-paper-session').addEventListener('click', () => {
-  sessionDialog.open(projects?.find(project => project.projectId === activeSession?.projectId));
+  sessionDialog.open(documents.find(doc => doc.documentId === documentId));
 });
 
 el('first-upload').onclick = () => el('upload').click();
