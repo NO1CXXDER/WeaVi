@@ -228,7 +228,6 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
 .document-library > summary { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 8px; list-style: none; font-size: 15px; }
 .document-library > summary::-webkit-details-marker { display: none; }
 .canvas-caption .switch-label { pointer-events: auto; }
-.canvas-area:has(#node-tools[hidden]) .switch-label { display: none; }
 #project-destination, #session-document { width: 100%; }
 #session-upload { margin-right: auto; }
 .project-sessions { margin: 0 0 4px 14px; padding-left: 6px; border-left: 1px solid var(--line); }
@@ -348,7 +347,7 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
 }
 #chat-close, #inspector-close { flex: none; margin-left: auto; width: 32px; height: 32px; padding: 0; font-size: 20px; }
 .inspector-head { position: sticky; top: 0; z-index: 1; background: var(--sidebar); display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); padding: 10px 0; }
-.inspector-head h2, #note-form h2, #auth-title { font-size: 19px; letter-spacing: -.5px; }
+.inspector-head h2, #auth-title { font-size: 19px; letter-spacing: -.5px; }
 #chat-heading { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #paper-sessions { position: relative; flex: none; margin-left: auto; }
 #paper-sessions summary {
@@ -466,7 +465,6 @@ dialog input, dialog textarea {
   border-radius: 3px; padding: 9px 12px;
 }
 .dialog-actions { margin-top: 18px; justify-content: flex-end; }
-#note-dialog { width: min(600px, calc(100% - 28px)); }
 #note-body { min-height: 8rem; height: 26dvh; resize: vertical; }
 
 @media (min-width: 834px) {
@@ -581,29 +579,13 @@ dialog input, dialog textarea {
 #draft-targets label { display: flex; align-items: baseline; gap: 8px; }
 #draft-targets input { width: auto; }
 #draft-form textarea { width: 100%; resize: vertical; }
-#node-tools { position: absolute; z-index: 4; right: 18px; bottom: 18px; display: flex; align-items: center; gap: 12px; pointer-events: none; }
-#node-tools button { width: 60px; height: 60px; display: grid; place-items: center; border-radius: var(--control-radius); color: var(--ink); background: var(--surface); border: 1px solid var(--control-line); touch-action: none; pointer-events: auto; cursor: grab; }
-#node-tools button:hover, #node-tools button[aria-pressed=true] { color: var(--accent); border-color: currentColor; }
-#node-tools svg { width: 29px; height: 29px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
-#node-tools button.dragging { z-index: 1; opacity: .78; pointer-events: none; cursor: grabbing; }
-#node-tools button[aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: 3px; }
 #note-context { color: var(--ink-muted); max-height: 8em; overflow: auto; overflow-wrap: anywhere; margin-block: 8px 16px; }
-#injection-ring { position: absolute; z-index: 3; pointer-events: none; width: 42px; height: 42px; border-radius: 50%; border: 2px solid var(--accent); background: var(--selected); transform: translate(-50%,-50%); }
-#injection-ring[data-phase=charging] { animation: draw-in 320ms ease-in both; }
-#injection-ring[data-phase=applied] { animation: pulse-out 480ms ease-out both; }
-@keyframes draw-in { from { transform: translate(-50%,-50%) scale(1.3); opacity: .25; } to { transform: translate(-50%,-50%) scale(.45); opacity: 1; } }
-@keyframes pulse-out { from { transform: translate(-50%,-50%) scale(.45); } to { transform: translate(-50%,-50%) scale(1.35); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { #injection-ring[data-phase] { animation: none; background: transparent; } }
 .graph-message { pointer-events: none; }
 
 .map-settings .map-actions { position: static; margin-block: 8px; }
 .map-settings .map-footer, .map-settings .map-meta { padding-inline: 0; }
 .map-settings #layers { flex-direction: column; }
 
-@media (min-width: 834px) {
-  .reading-layout:has(> .inspector:not([hidden])) #node-tools { right: calc(min(390px, 40%) + 24px); }
-  .reading-layout.source-wide:has(> .inspector:not([hidden])) #node-tools { right: calc(min(640px, 50%) + 24px); }
-}
 
 #chat-panel[data-loading] > :not(header) { visibility: hidden; }
 @media (min-width: 834px) {
@@ -625,8 +607,6 @@ dialog input, dialog textarea {
   .analyzing #inspector-panel { grid-area: source; }
   .analyzing #map-panel { grid-area: map; border: 1px solid var(--line); border-radius: 3px; }
   .analyzing .canvas-caption { top: 10px; }
-  #graph-reader.analyzing #node-tools { right: 12px; bottom: 10px; gap: 6px; }
-  .analyzing #node-tools button { width: 44px; height: 44px; }
 }
 
 #brand-splash[open] {
@@ -649,7 +629,7 @@ dialog input, dialog textarea {
 
 /* Match the reading order with type size, baseline spacing and ruled columns. */
 .inspector-head { padding-block: 16px; }
-.inspector-head h2, #note-form h2, #auth-title {
+.inspector-head h2, #auth-title {
   font-size: clamp(22px, 2.2vw, 36px); font-weight: 700; line-height: 1.14; letter-spacing: -.055em;
 }
 #node-summary { font-size: clamp(19px, 1.65vw, 26px); font-weight: 600; line-height: 1.42; }

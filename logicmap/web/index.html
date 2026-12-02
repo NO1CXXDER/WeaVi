@@ -111,15 +111,6 @@
                 </div>
                 <div id="start-actions" hidden><h2>논문 분석</h2><button class="quiet" hidden id="first-draft">논문 작성하기</button><button class="primary" id="first-upload">논문 업로드</button></div>
                 <p id="graph-message" class="graph-message" role="status"></p>
-                <div id="node-tools" hidden role="group" aria-label="노드 도구">
-                  <button id="node-pen" type="button" aria-label="노드 노트" title="노드로 끌어 노트 열기" aria-pressed="false">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4.5-1 11-11a2.5 2.5 0 0 0-3.5-3.5l-11 11L4 20Zm10.5-14 3.5 3.5"/></svg>
-                  </button>
-                  <button id="inject" type="button" aria-label="노드 인젝션" title="노드로 끌어 대화 열기" aria-pressed="false">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.5a8.5 8.5 0 0 1-8.5 8.5 10 10 0 0 1-3.5-.7L3 21l1.6-5.3a8.5 8.5 0 1 1 15.9-4.2Z"/><path d="M8 11.5h.01m4 0h.01m4 0h.01"/></svg>
-                  </button>
-                </div>
-                <span id="injection-ring" hidden aria-hidden="true"></span>
                 <button id="draft-add" class="quiet" hidden>＋ 주장·근거 추가</button>
 
               </div>
@@ -249,19 +240,6 @@
           <button id="project-delete" type="button" class="quiet" hidden>프로젝트 삭제</button>
           <button id="library-cancel" type="button" class="quiet">취소</button>
           <button id="library-save" type="submit" class="primary">만들기</button>
-        </div>
-      </form>
-    </dialog>
-    <dialog id="note-dialog" aria-labelledby="note-heading">
-      <form id="note-form">
-        <h2 id="note-heading">노드 노트</h2>
-        <p id="note-context"></p>
-        <label for="note-body">본문</label>
-        <textarea id="note-body" placeholder="이 노드에 남길 메모를 작성하세요." maxlength="40000"></textarea>
-        <p id="note-error" role="status" class="feedback" hidden></p>
-        <div class="dialog-actions">
-          <button type="button" id="cancel-note" class="quiet">닫기</button>
-          <button type="submit" id="save-note" class="primary">저장</button>
         </div>
       </form>
     </dialog>

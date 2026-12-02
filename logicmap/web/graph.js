@@ -10,7 +10,7 @@ const levelZ = level => (2 - level) * 58;
 const dashed = edge => edge.relation === "assumes" || edge.relation === "defines";
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function createGraph(container, onSelect, kindNames, onBackground) {
+export function createGraph(container, onSelect, kindNames, onBackground, onOpenChat) {
   const style = getComputedStyle(container);
   const colors = Object.fromEntries(Object.keys(kindNames).map(kind =>
     [kind, style.getPropertyValue("--" + kind).trim()]
@@ -62,6 +62,7 @@ export function createGraph(container, onSelect, kindNames, onBackground) {
   container.replaceChildren(guides, stage, ...tags, labels, bubble);
 
   let graph;
+  let previousHit = null;
   let nodes = [], links = [];
   let selected = null, focus = null, layers = new Set([1, 2, 3]);
   let frame = 0, fitOnTick = false;
@@ -320,8 +321,14 @@ export function createGraph(container, onSelect, kindNames, onBackground) {
       .linkDirectionalArrowColor(linkColor).linkDirectionalArrowLength(3).linkDirectionalArrowRelPos(.8)
       // Settle the layout before the first visible fit so orbiting never triggers a second zoom.
       .warmupTicks(92).cooldownTicks(1)
-      .onNodeClick(n => onSelect(n.id))
-      .onBackgroundClick(() => onBackground?.())
+      .onNodeClick(node => {
+        const now = performance.now();
+        const twice = previousHit?.id === node.id && now - previousHit.time < 450;
+        previousHit = twice ? null : {id: node.id, time: now};
+        onSelect(node.id);
+        if (twice) onOpenChat(node);
+      })
+      .onBackgroundClick(() => { previousHit = null; onBackground?.(); })
       .onEngineTick(() => {
         if (fitOnTick) {
           fitOnTick = false;
@@ -388,27 +395,11 @@ export function createGraph(container, onSelect, kindNames, onBackground) {
   }
 
   return {
-    nodePosition(id) {
-      const node = nodes.find(n => n.id === id);
-      return graph && node && visible(node) ? project(node) : null;
-    },
-    nodeAt(x, y) {
-      if (!graph || !container.contains(document.elementFromPoint(x, y))) return null;
-      const label = document.elementFromPoint(x, y)?.closest('.map-label');
-      if (label) return label.dataset.nodeId;
-      const rect = container.getBoundingClientRect();
-      let nearest = null, distance = 18;
-      for (const node of nodes.filter(visible)) {
-        const p = project(node);
-        const d = Math.hypot(x - rect.left - p.x, y - rect.top - p.y);
-        if (d < distance) { nearest = node.id; distance = d; }
-      }
-      return nearest;
-    },
     get available() { return Boolean(graph); },
     setData(data) {
       if (!graph) return;
       graph.camera().clearViewOffset();
+      previousHit = null;
       describeClaim(null);
       selected = null;
       focus = null;
@@ -439,7 +430,12 @@ export function createGraph(container, onSelect, kindNames, onBackground) {
         button.textContent = n.shortLabel || kindNames[n.kind] || n.kind;
         button.hidden = true;
         button.setAttribute("aria-pressed", "false");
-        button.addEventListener("click", () => onSelect(n.id));
+        button.title = "더블클릭하면 노드 대화 열기";
+        button.addEventListener("click", event => {
+          previousHit = null;
+          onSelect(n.id);
+          if (event.detail === 2 || event.detail === 0) onOpenChat(n);
+        });
         pen.font = (n.kind === "claim" ? "600 14px " : "400 13px ") + style.fontFamily;
         n.labelWidth = Math.ceil(pen.measureText(button.textContent).width) + 16;
         labels.append(button);

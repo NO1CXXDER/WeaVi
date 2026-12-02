@@ -46,12 +46,7 @@ let projects = null;
 let sessions = [];
 let activeSession = null;
 let nodeSession = null;
-let pickingNode = null;
-let drag = null;
-let ringTimer;
-let noteEditor = null;
 let injectionRequest = 0;
-let injectionHover = null;
 const lastSessionKey = 'lovis.active-session';
 let documentId = null;
 let job = null;
@@ -193,7 +188,7 @@ el('diagram-open').addEventListener('click', async () => {
 
 function renderGraphSelection() {
   graphView?.select(highlightedId);
-  el('node-tools').hidden = !graph.nodes.length;
+  el('map-orbit').parentElement.hidden = !graph.nodes.length;
   const inspecting = Boolean(selectedId);
   el('inspector-panel').hidden = !inspecting;
   el('diagram-open').disabled = !graph.nodes.length;
@@ -226,7 +221,6 @@ function centerSourceMark(source, mark) {
 async function selectNode(id) {
   const node = graph.nodes.find(item => item.id === id);
   if (!node) return;
-  if (pickingNode) return applyNodeTool(pickingNode, id);
   const moveFocus = document.activeElement?.matches('.map-label, .overview-node, .connection');
   clearDetail();
   void openNodeChat(node);
@@ -586,54 +580,6 @@ el('dropzone').addEventListener('drop', event => {
   upload(event.dataTransfer.files[0]);
 });
 
-async function openNodeNote(id) {
-  const node = graph.nodes.find(n => n.id === id);
-  if (!node || !requireLogin()) return;
-  const editor = {id, revision: null};
-  noteEditor = editor;
-  const dialog = el('note-dialog');
-  el('note-heading').textContent = node.shortLabel + ' · 노트';
-  el('note-context').textContent = node.text;
-  el('note-body').value = '';
-  el('note-body').readOnly = el('save-note').disabled = true;
-  message('note-error', '노트를 불러오는 중…');
-  dialog.showModal();
-  try {
-    const saved = await request('/nodes/' + encodeURIComponent(id) + '/note');
-    if (noteEditor !== editor) return;
-    editor.revision = saved.revision;
-    el('note-body').value = saved.body;
-    el('note-body').readOnly = el('save-note').disabled = false;
-    message('note-error', '');
-    el('note-body').focus();
-  } catch (error) {
-    if (noteEditor === editor) message('note-error', displayError(error));
-  }
-}
-el('cancel-note').onclick = () => el('note-dialog').close();
-el('note-dialog').addEventListener('close', () => { noteEditor = null; });
-el('note-dialog').addEventListener('cancel', event => {
-  if (el('cancel-note').disabled) event.preventDefault();
-});
-el('note-form').addEventListener('submit', async event => {
-  event.preventDefault();
-  const editor = noteEditor;
-  if (!editor || editor.revision === null || el('save-note').disabled) return;
-  el('save-note').disabled = el('cancel-note').disabled = el('note-body').readOnly = true;
-  message('note-error', '');
-  try {
-    await request('/nodes/' + encodeURIComponent(editor.id) + '/note', {
-      method: 'PUT', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({revision: editor.revision, body: el('note-body').value}),
-    });
-    if (noteEditor === editor) el('note-dialog').close();
-  } catch (error) {
-    if (noteEditor === editor) message('note-error', displayError(error));
-  } finally {
-    el('save-note').disabled = el('cancel-note').disabled = el('note-body').readOnly = false;
-  }
-});
-
 function downloadFilename(disposition, title) {
   const utf8Name = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
   let name = title.replace(/\.(pdf|txt|md)$/i, '') + '.md';
@@ -709,18 +655,16 @@ el('overview-back').addEventListener('click', () => {
 resetView(null);
 import('./graph.js').then(({ createGraph }) => {
   graphView = createGraph(el('graph'), id => {
-    if (pickingNode) return applyNodeTool(pickingNode, id);
     clearDetail();
     resetSourceWidth();
     highlightedId = id;
     renderGraphSelection();
     graphView.showClaim(id);
   }, kinds, () => {
-    cancelPicking();
     paperChat();
     clearDetail();
     renderGraphSelection();
-  });
+  }, openNodeChat);
   graphView.setData(graph);
   renderGraphSelection();
 }).catch(() => {
@@ -839,29 +783,15 @@ el('draft-form').onsubmit = async event => {
   finally { submit.disabled = false; savingDraft = false; }
 };
 
-function cancelPicking() {
-  pickingNode = null;
-  clearTimeout(injectionHover);
-  for (const tool of el('node-tools').children) tool.setAttribute('aria-pressed', 'false');
-  if (el('graph-message').dataset.picking) {
-    delete el('graph-message').dataset.picking;
-    message('graph-message', '');
-  }
-}
 function clearInjection() {
-  endDrag();
-  hideRing();
-  if (el('note-dialog').open) el('note-dialog').close();
   ++injectionRequest;
   el('chat-panel').removeAttribute('data-loading');
   el('composer').inert = false;
   nodeSession = null;
-  cancelPicking();
 }
 async function openNodeChat(node) {
   const id = node.id;
   const requestId = ++injectionRequest;
-  cancelPicking();
   const doc = documents.find(d => d.documentId === documentId);
   el('chat-panel').setAttribute('data-loading', '');
   el('composer').inert = true;
@@ -884,89 +814,3 @@ async function openNodeChat(node) {
     }
   }
 }
-function hideRing() {
-  clearTimeout(ringTimer);
-  el('injection-ring').hidden = true;
-}
-function pulse(id, phase) {
-  hideRing();
-  const point = graphView?.nodePosition(id);
-  if (!point) return;
-  const ring = el('injection-ring');
-  ring.style.left = point.x + 'px';
-  ring.style.top = point.y + 'px';
-  ring.dataset.phase = phase;
-  ring.hidden = false;
-  if (phase === 'applied') ringTimer = setTimeout(hideRing, 480);
-}
-function applyNodeTool(tool, id) {
-  cancelPicking();
-  pulse(id, 'applied');
-  if (tool === 'node-pen') {
-    return openNodeNote(id);
-  }
-  const node = graph.nodes.find(item => item.id === id);
-  if (!node) return;
-  clearDetail();
-  resetSourceWidth();
-  highlightedId = id;
-  renderGraphSelection();
-  return openNodeChat(node);
-}
-function endDrag() {
-  clearTimeout(injectionHover);
-  if (!drag) return;
-  drag.tool.classList.remove('dragging');
-  drag.tool.style.transform = '';
-  drag = null;
-  graphView?.select(highlightedId);
-  hideRing();
-}
-function chooseTool(tool) {
-  const previous = pickingNode;
-  cancelPicking();
-  if (previous === tool.id) return;
-  pickingNode = tool.id;
-  tool.setAttribute('aria-pressed','true');
-  el('graph-message').dataset.picking = 'true';
-  message('graph-message', tool.id === 'node-pen' ? '노트를 열 노드를 선택하세요.' : '대화할 노드를 선택하세요.');
-}
-for (const tool of el('node-tools').children) {
-  tool.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || !event.isPrimary || drag) return;
-    drag = {tool, pointerId:event.pointerId, x:event.clientX, y:event.clientY, moved:false, target:null};
-    tool.setPointerCapture(event.pointerId);
-  });
-  tool.addEventListener('pointermove', event => {
-    if (drag?.pointerId !== event.pointerId || drag.tool !== tool) return;
-    const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
-    if (!drag.moved && Math.hypot(dx,dy) < 5) return;
-    if (!drag.moved) cancelPicking();
-    drag.moved = true;
-    tool.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
-    tool.classList.add('dragging');
-    if (tool.id === 'inject') return; // Resolve the chat target only on release.
-    const target = graphView?.nodeAt(event.clientX, event.clientY);
-    if (drag.target === target) return;
-    clearTimeout(injectionHover);
-    drag.target = target;
-    graphView?.select(target ?? highlightedId);
-    if (!target) return hideRing();
-    pulse(target, 'charging');
-    injectionHover = setTimeout(() => {
-      if (drag?.target === target) { endDrag(); applyNodeTool(tool.id, target); }
-    }, 320);
-  });
-  tool.addEventListener('pointerup', event => {
-    if (drag?.pointerId !== event.pointerId) return;
-    const {moved} = drag;
-    const target = moved && graphView?.nodeAt(event.clientX, event.clientY);
-    endDrag();
-    if (target) applyNodeTool(tool.id, target);
-    else if (!moved) chooseTool(tool);
-  });
-  tool.addEventListener('lostpointercapture', endDrag);
-  tool.addEventListener('pointercancel', endDrag);
-  tool.addEventListener('click', event => { if (event.detail === 0) chooseTool(tool); });
-}
-document.addEventListener('keydown', event => { if (event.key === 'Escape') { endDrag(); cancelPicking(); } });
