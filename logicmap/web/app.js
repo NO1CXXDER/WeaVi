@@ -60,6 +60,7 @@ let graphView;
 let graphVersion = '';
 let savingDraft = false;
 let selectedId = null;
+let highlightedId = null;
 
 let viewRequest = new AbortController();
 let detailRequest = new AbortController();
@@ -157,6 +158,7 @@ function clearDetail() {
   detailRequest.abort();
   detailRequest = new AbortController();
   selectedId = null;
+  highlightedId = null;
   el('inspector-title').textContent = '노드를 선택하세요';
   message('node-kind', '');
   message('node-summary', '지도나 목록에서 노드를 선택하세요.');
@@ -190,7 +192,7 @@ el('diagram-open').addEventListener('click', async () => {
 });
 
 function renderGraphSelection() {
-  graphView?.select(selectedId);
+  graphView?.select(highlightedId);
   el('node-tools').hidden = !graph.nodes.length;
   const inspecting = Boolean(selectedId);
   el('inspector-panel').hidden = !inspecting;
@@ -229,7 +231,7 @@ async function selectNode(id) {
   clearDetail();
   void openNodeChat(node);
   el('inspector-panel').scrollTop = 0;
-  selectedId = id;
+  selectedId = highlightedId = id;
   el('inspector-title').textContent = '선택한 노드';
   message('node-kind', node.shortLabel);
   el('node-kind').dataset.kind = node.kind;
@@ -706,7 +708,13 @@ el('overview-back').addEventListener('click', () => {
 
 resetView(null);
 import('./graph.js').then(({ createGraph }) => {
-  graphView = createGraph(el('graph'), selectNode, kinds, () => {
+  graphView = createGraph(el('graph'), id => {
+    if (pickingNode) return applyNodeTool(pickingNode, id);
+    clearDetail();
+    resetSourceWidth();
+    highlightedId = id;
+    renderGraphSelection();
+  }, kinds, () => {
     cancelPicking();
     paperChat();
     clearDetail();
@@ -904,7 +912,7 @@ function endDrag() {
   drag.tool.classList.remove('dragging');
   drag.tool.style.transform = '';
   drag = null;
-  graphView?.select(selectedId);
+  graphView?.select(highlightedId);
   hideRing();
 }
 function chooseTool(tool) {
@@ -934,7 +942,7 @@ for (const tool of el('node-tools').children) {
     if (drag.target === target) return;
     clearTimeout(injectionHover);
     drag.target = target;
-    graphView?.select(target ?? selectedId);
+    graphView?.select(target ?? highlightedId);
     if (!target) return hideRing();
     pulse(target, 'charging');
     injectionHover = setTimeout(() => {
