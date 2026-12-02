@@ -137,8 +137,8 @@ h1 {
 }
 .header-divider { color: var(--subtle); }
 h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#export-md { white-space: nowrap; }
-#export-md, #export-md[hidden] + #inspector-toggle { margin-left: auto; }
+#export-md { display: grid; place-items: center; margin-left: auto; flex: none; width: 44px; height: 44px; color: var(--ink); border-radius: var(--control-radius); }
+#export-md:hover { background: var(--hover); }
 .status, .kind-pill, .count {
   display: inline-flex; align-items: center; gap: 6px; flex: none;
   padding: 3px 8px; border-radius: 3px; color: var(--ink-muted);
@@ -512,7 +512,7 @@ dialog input, dialog textarea {
 }
 @media (max-width: 560px) {
   .wordmark, .header-divider { display: none; }
-  #export-md, #inspector-toggle, #chat-toggle { font-size: 11px; padding-inline: 7px; }
+  .document-header { display: flex; align-items: center; }
   .workspace-scroll { padding-inline: 6px; }
   .canvas-area { height: clamp(220px, 58dvh, 580px); }
   #layers { gap: 4px 8px; }

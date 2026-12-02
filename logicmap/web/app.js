@@ -240,7 +240,6 @@ function applyFilters() {
   }
   const visible = graph.nodes.filter(node =>
     levels.includes(node.level) && (!focus || neighborhood.has(node.id)));
-  el('inspector-toggle').disabled = !graph.nodes.length;
   el('node-tools').hidden = !graph.nodes.length;
   const inspecting = Boolean(selectedId);
   el('claim-overview').hidden = inspecting;
@@ -370,10 +369,6 @@ function resetView(id, session = null) {
   el('inspector-panel').hidden = el('chat-panel').hidden = !analyzing;
   setSession(session);
   composer.openDocument(selected, session);
-  const hasPaper = Boolean(selected && !isNote);
-  el('inspector-toggle').hidden = !hasPaper;
-  el('chat-toggle').hidden = !hasPaper;
-  for (const name of ['chat', 'inspector']) el(name + '-toggle').setAttribute('aria-expanded', String(hasPaper));
   resetSourceWidth();
   el('doc-title').textContent = selected?.title ?? '문서를 선택하세요';
   el('note-content').textContent = '';
@@ -752,8 +747,6 @@ function paperChat() {
   composer.openDocument(documents.find(d => d.documentId === documentId), activeSession);
 }
 
-el('chat-toggle').addEventListener('click', paperChat);
-el('inspector-toggle').addEventListener('click', () => el('overview-back').click());
 
 el('overview-back').addEventListener('click', () => {
   paperChat();

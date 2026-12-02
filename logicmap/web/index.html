@@ -42,13 +42,9 @@
             <span class="plus" aria-hidden="true">+</span><span class="action-text">문서 업로드</span>
           </button>
           <input type="file" id="file" accept=".pdf,.md,.txt" hidden />
-          <small>PDF · MD · TXT 파일을 여기로 드래그</small>
         </div>
         <div class="menu-tools">
           <button hidden id="draft-new" class="quiet">논문 작성 시작</button>
-          <button id="inspector-toggle" class="quiet" aria-controls="inspector-panel" aria-expanded="false">논리 흐름</button>
-          <button id="chat-toggle" class="quiet" aria-controls="chat-panel" aria-expanded="false" hidden>논문 전체 대화</button>
-          <button id="export-md" class="quiet" hidden>MD 내보내기</button>
           <button id="account" class="quiet">접근 설정</button>
         </div>
         <p id="upload-feedback" role="status" class="feedback"></p>
@@ -149,6 +145,11 @@
               다시 시도
             </button>
           </div>
+          <button id="export-md" type="button" aria-label="MD 내보내기" title="MD 내보내기" hidden>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>
+            </svg>
+          </button>
         </header>
 
         <div class="workspace-scroll">

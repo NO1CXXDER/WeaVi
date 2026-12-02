@@ -183,7 +183,7 @@ export function createLibrary({request, refresh, openDocument, openSession, newS
     el('project-delete').hidden = mode !== 'rename';
     el('project-delete-message').hidden = !deleting;
     if (deleting) el('project-delete-message').textContent =
-      '‘' + target.name + '’ 폴더를 삭제할까요? 대화는 각 논문의 ‘논문 전체 대화’에서 다시 열 수 있습니다.';
+      '‘' + target.name + '’ 폴더를 삭제할까요? 대화는 각 논문의 ‘이 논문의 대화’에서 다시 열 수 있습니다.';
     if (chat) {
       const select = el('project-destination');
       select.replaceChildren(new Option('프로젝트 밖', ''), ...view.projects.map(p => new Option(p.name, p.projectId)));
