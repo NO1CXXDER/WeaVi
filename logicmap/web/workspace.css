@@ -314,20 +314,9 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
 .inspector-head { position: sticky; top: 0; z-index: 1; background: var(--sidebar); display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); padding: 10px 0; }
 .inspector-head h2, #auth-title { font-size: 19px; letter-spacing: -.5px; }
 #chat-heading { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#paper-sessions { position: relative; flex: none; margin-left: auto; }
-#paper-sessions summary {
-  cursor: pointer; padding: 7px 12px; font-size: 14px; border-radius: var(--control-radius);
-  background: var(--soft); color: var(--ink);
-}
-#paper-sessions[open] summary { background: var(--selected); color: var(--accent); }
-#paper-session-list {
-  position: absolute; z-index: 2; inset: calc(100% + 6px) 0 auto auto;
-  width: min(280px, 54vw); max-height: 40vh; overflow: auto;
-  padding: 6px; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--surface);
-}
-#new-paper-session { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border-radius: var(--control-radius); color: var(--ink-muted); }
-#new-paper-session:hover { background: var(--hover); color: var(--ink); }
-#paper-sessions[hidden] + #new-paper-session { margin-left: auto; }
+#new-paper-session, #diagram-open { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border-radius: var(--control-radius); color: var(--ink-muted); }
+#new-paper-session:hover, #diagram-open:enabled:hover { background: var(--hover); color: var(--ink); }
+
 #chat-close { margin-left: 0; }
 
 .source-meta { color: var(--subtle); font-size: 12px; margin-bottom: 5px; }

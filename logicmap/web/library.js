@@ -102,14 +102,11 @@ export function createLibrary({request, refresh, openDocument, openSession, newS
     const key = JSON.stringify(view);
     if (key === listKey) return;
     listKey = key;
-    const paperSessions = el('paper-session-list'), docs = el('documents');
+    const docs = el('documents');
     const previous = document.activeElement;
-    const restore = [paperSessions, docs].find(container => container.contains(previous));
+    const restoreFocus = docs.contains(previous);
     const byPaper = new Map(documents.map(doc => [doc.documentId, []]));
     for (const session of sessions) byPaper.get(session.documentId)?.push(session);
-    const conversations = byPaper.get(documentId) ?? [];
-    paperSessions.replaceChildren(...conversations.map(session => sessionRow(session)));
-    el('paper-sessions').hidden = !conversations.length;
     const titles = new Set(), duplicates = new Set();
     for (const doc of documents) {
       if (titles.has(doc.title)) duplicates.add(doc.title);
@@ -118,8 +115,8 @@ export function createLibrary({request, refresh, openDocument, openSession, newS
     el('doc-count').textContent = documents.length;
     docs.replaceChildren(...documents.map(doc => documentRow(doc, duplicates.has(doc.title), byPaper.get(doc.documentId))));
     if (!documents.length) docs.append(span('library-empty', '표시할 문서가 없습니다.'));
-    if (restore) {
-      const buttons = [...restore.querySelectorAll('button')];
+    if (restoreFocus) {
+      const buttons = [...docs.querySelectorAll('button')];
       const replacement = buttons.find(btn => btn.className === previous.className &&
         (btn.dataset.sessionId ?? btn.dataset.documentId) ===
         (previous.dataset.sessionId ?? previous.dataset.documentId));

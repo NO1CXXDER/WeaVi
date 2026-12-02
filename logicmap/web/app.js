@@ -274,7 +274,6 @@ function setSession(session) {
 
 function resetView(id, session = null) {
   flowDialog.close();
-  el('paper-sessions').open = false;
   clearInjection();
   viewRequest.abort();
   viewRequest = new AbortController();
@@ -379,11 +378,6 @@ function openDocument(doc, session = null) {
 }
 
 function openSession(session) {
-  const picker = el('paper-sessions');
-  if (picker.open) {
-    picker.open = false;
-    picker.querySelector('summary').focus({preventScroll: true});
-  }
   clearInjection();
   clearDetail();
   renderGraphSelection();
@@ -546,16 +540,6 @@ const sessionDialog = createSessionDialog({
 const library = createLibrary({
   request, refresh, openDocument: doc => openDocument(doc, defaultSessionFor(doc)),
   openSession, newSession: paper => sessionDialog.open(paper), requireLogin, states, displayError,
-});
-document.addEventListener('pointerdown', event => {
-  const picker = el('paper-sessions');
-  if (picker.open && !picker.contains(event.target)) picker.open = false;
-});
-el('paper-sessions').addEventListener('keydown', event => {
-  if (event.key !== 'Escape' || !event.currentTarget.open) return;
-  event.stopPropagation();
-  event.currentTarget.open = false;
-  event.currentTarget.querySelector('summary').focus();
 });
 el('new-paper-session').addEventListener('click', () => {
   sessionDialog.open(documents.find(doc => doc.documentId === documentId));
