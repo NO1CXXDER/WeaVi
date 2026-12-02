@@ -208,7 +208,7 @@ export function createComposer({request, upload, requireLogin, displayError, onQ
     try {
       if (selectedFile) {
         status('논문을 업로드하고 있어요…');
-        await upload(selectedFile, text);
+        if (!await upload(selectedFile, text)) { status(''); return; }
         if (!signal.aborted) {
           selectedFile = null;
           prompt.value = '';

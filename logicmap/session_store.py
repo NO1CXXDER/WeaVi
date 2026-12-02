@@ -19,8 +19,12 @@ def _session(row: sqlite3.Row) -> dict:
 
 def list_sessions(directory: Path) -> list[dict]:
     with closing(_connect(directory)) as connection:
-        rows = connection.execute(f"SELECT {FIELDS} FROM sessions WHERE id NOT IN (SELECT session_id FROM node_sessions) ORDER BY updated_at DESC, rowid DESC")
-        return [_session(row) for row in rows]
+        rows = connection.execute(f"""SELECT {FIELDS},
+            (SELECT ns.parent_id FROM node_sessions ns JOIN logic_nodes n ON n.id=ns.node_id
+             WHERE ns.session_id=sessions.id AND n.archived=1) AS archivedParent
+            FROM sessions WHERE id NOT IN (SELECT session_id FROM node_sessions)
+              OR archivedParent IS NOT NULL ORDER BY updated_at DESC, rowid DESC""")
+        return [_session({k: row[k] for k in row.keys() if k != "archivedParent" or row[k]}) for row in rows]
 
 
 def create(directory: Path, document_id: str, title: str, project_id: str | None = None) -> dict:

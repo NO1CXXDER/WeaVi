@@ -22,6 +22,7 @@ from starlette.formparsers import MultiPartException, MultiPartParser
 from . import drafts, question_store, session_store
 from .exports import document_summary, markdown_export
 from .graph_store import get_graph, get_node, retry_job
+from .paper_types import PROFILES, recommend
 from .parsing import InvalidUpload, ParseFailure, parse_upload
 from .storage import (
     check_storage, create_project, data_directory, delete_project, get_job, get_note, initialize_storage,
@@ -69,7 +70,8 @@ api = APIRouter(prefix="/api", dependencies=[Depends(require_token)])
 
 
 def save_upload(
-    directory: Path, filename: str, stream: BinaryIO, analysis_focus: str = "", project_id: str | None = None
+    directory: Path, filename: str, stream: BinaryIO, analysis_focus: str = "", project_id: str | None = None,
+    paper_type: str | None = None, preview: bool = False
 ) -> dict:
     title = filename.replace("\\", "/").rsplit("/", 1)[-1]
     kind = Path(title).suffix.lower().lstrip(".")
@@ -83,8 +85,12 @@ def save_upload(
     except InvalidUpload as error:
         raise HTTPException(422, str(error)) from error
     except ParseFailure as error:
-        return register_upload(directory, title, kind, content, [], str(error), analysis_focus, project_id)
-    return register_upload(directory, title, kind, content, pages, None, analysis_focus, project_id)
+        if preview:
+            return {"recommended": None}
+        return register_upload(directory, title, kind, content, [], str(error), analysis_focus, project_id, paper_type)
+    if preview:
+        return {"recommended": recommend(title, pages)}
+    return register_upload(directory, title, kind, content, pages, None, analysis_focus, project_id, paper_type)
 
 
 async def bounded_body(request: Request, limit: int | None = None):
@@ -98,10 +104,12 @@ async def bounded_body(request: Request, limit: int | None = None):
         yield chunk
 
 
+@api.post("/paper-type-preview")
 @api.post("/documents", status_code=201, openapi_extra={"requestBody": {
     "required": True, "content": {"multipart/form-data": {"schema": {
         "type": "object", "required": ["file"],
         "properties": {"file": {"type": "string", "format": "binary"},
+                       "paperType": {"type": "string", "enum": list(PROFILES)},
                        "analysisFocus": {"type": "string", "maxLength": MAX_PROMPT_CHARS},
                        "projectId": {"type": "string"}},
     }}},
@@ -112,7 +120,7 @@ async def upload_document(request: Request) -> dict:
         raise HTTPException(415, "Expected a multipart/form-data upload.")
 
     try:
-        form = await MultiPartParser(request.headers, bounded_body(request), max_files=1, max_fields=2).parse()
+        form = await MultiPartParser(request.headers, bounded_body(request), max_files=1, max_fields=3).parse()
     except (MultiPartException, MultipartParseError, ValueError) as error:
         raise HTTPException(400, "Invalid multipart upload.") from error
     try:
@@ -121,7 +129,9 @@ async def upload_document(request: Request) -> dict:
             raise HTTPException(422, "Supply a file in the 'file' field.")
         focus = form.get("analysisFocus", "")
         project_id = form.get("projectId")
-        if (set(form.keys()) - {"file", "analysisFocus", "projectId"} or
+        paper_type = form.get("paperType")
+        if (set(form.keys()) - {"file", "analysisFocus", "projectId", "paperType"} or
+                (paper_type is not None and (not isinstance(paper_type, str) or paper_type not in PROFILES)) or
                 len(form.multi_items()) != len(form) or not isinstance(focus, str) or
                 (project_id is not None and not isinstance(project_id, str))):
             raise HTTPException(422, "Unexpected or duplicate multipart field.")
@@ -129,7 +139,8 @@ async def upload_document(request: Request) -> dict:
             raise HTTPException(422, "Analysis focus must be 2000 characters or fewer.")
         return await asyncio.get_running_loop().run_in_executor(
             request.app.state.upload_executor, save_upload,
-            request.app.state.data_dir, upload.filename, upload.file, focus.strip(), project_id,
+            request.app.state.data_dir, upload.filename, upload.file, focus.strip(), project_id, paper_type,
+            request.url.path.endswith("/paper-type-preview"),
         )
     except KeyError as error:
         raise HTTPException(404, "Unknown project.") from error
@@ -433,6 +444,18 @@ def retry(request: Request, job_id: str) -> dict:
         raise HTTPException(404, "Unknown job.") from error
     except ValueError as error:
         raise HTTPException(409, "Only failed jobs can be retried.") from error
+
+
+class PaperTypeInput(BaseModel):
+    paperType: Literal["empirical", "review", "theoretical"]
+
+
+@api.post("/documents/{document_id}/reanalyze", status_code=202)
+def reanalyze(document_id: str, body: PaperTypeInput, request: Request):
+    from .graph_store import queue_reanalysis
+    if not queue_reanalysis(request.app.state.data_dir, document_id, body.paperType):
+        raise HTTPException(409, "The document is unavailable or analysis is already in progress.")
+    return {"state": "uploaded"}
 
 
 @api.get("/documents/{document_id}/graph")

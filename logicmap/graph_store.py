@@ -18,12 +18,14 @@ def claim_next(directory: Path) -> dict | None:
                     SELECT 1 FROM document_pages WHERE document_id = jobs.document_id
                 ) THEN 'extracting' ELSE 'parsing' END
             WHERE id = (SELECT id FROM jobs WHERE state = 'uploaded' ORDER BY rowid LIMIT 1)
-            RETURNING {JOB_FIELDS}, analysis_focus AS analysisFocus
+            RETURNING {JOB_FIELDS}, analysis_focus AS analysisFocus, target_type AS paperType
             """
         ).fetchone()
         if row is None:
             return None
         job = dict(row)
+        if job["paperType"] is None:
+            del job["paperType"]
         if not job["analysisFocus"]:
             del job["analysisFocus"]
         return job
@@ -41,6 +43,13 @@ def retry_job(directory: Path, job_id: str) -> dict:
         if connection.execute("SELECT 1 FROM jobs WHERE id = ?", (job_id,)).fetchone() is None:
             raise KeyError(job_id)
         raise ValueError("Only failed jobs can be retried.")
+
+
+def queue_reanalysis(directory: Path, document_id: str, paper_type: str) -> bool:
+    with closing(_connect(directory)) as db, db:
+        return bool(db.execute("""UPDATE jobs SET target_type=?, state='uploaded', error=NULL
+                        WHERE document_id=? AND state IN ('done','failed')""",
+                               (paper_type, document_id)).rowcount)
 
 
 def recover_interrupted(directory: Path) -> int:
@@ -108,12 +117,19 @@ def save_result(directory: Path, job: dict, pages: list[str], graph: dict) -> No
         ).rowcount
         if not changed:
             raise ValueError("This attempt is no longer extracting.")
-        connection.execute("DELETE FROM logic_nodes WHERE document_id = ?", (document_id,))
-        connection.execute("DELETE FROM document_pages WHERE document_id = ?", (document_id,))
-        connection.executemany(
-            "INSERT INTO document_pages (document_id, page_number, text) VALUES (?, ?, ?)",
-            ((document_id, n, text) for n, text in enumerate(pages, start=1)),
-        )
+        if job.get("paperType"):
+            # Reanalysis uses the same immutable source pages. Retain the old graph for node chats.
+            connection.execute("UPDATE logic_nodes SET archived=1 WHERE document_id=? AND archived=0", (document_id,))
+            connection.execute("UPDATE documents SET paper_type=? WHERE id=?", (job["paperType"], document_id))
+            connection.executemany("INSERT INTO document_pages VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+                                   ((document_id, n, text) for n, text in enumerate(pages, 1)))
+        else:
+            connection.execute("DELETE FROM logic_nodes WHERE document_id = ?", (document_id,))
+            connection.execute("DELETE FROM document_pages WHERE document_id = ?", (document_id,))
+            connection.executemany(
+                "INSERT INTO document_pages (document_id, page_number, text) VALUES (?, ?, ?)",
+                ((document_id, n, text) for n, text in enumerate(pages, start=1)),
+            )
         for node in graph["nodes"]:
             anchor = node["anchor"]
             connection.execute(
@@ -146,23 +162,29 @@ def get_graph(directory: Path, document_id: str, *, include_document: bool = Fal
         # Hold a single snapshot while reading both halves of the graph during retries.
         connection.execute("BEGIN")
         document = connection.execute(
-            """SELECT d.title, CASE WHEN EXISTS (SELECT 1 FROM drafts WHERE document_id=d.id)
+            """SELECT d.title, d.paper_type AS paperType, CASE WHEN EXISTS (SELECT 1 FROM drafts WHERE document_id=d.id)
                THEN 'draft' ELSE d.type END AS type, j.state FROM documents AS d
                LEFT JOIN jobs AS j ON d.id = j.document_id WHERE d.id = ?""", (document_id,),
         ).fetchone()
         if document is None:
             return None
         rows = connection.execute(
-            f"SELECT {NODE_COLUMNS} FROM logic_nodes AS n WHERE n.document_id = ? ORDER BY n.rowid",
+            f"SELECT {NODE_COLUMNS} FROM logic_nodes AS n WHERE n.document_id = ? AND n.archived=0 ORDER BY n.rowid",
             (document_id,),
         )
         nodes = [_with_anchor(row) for row in rows]
         edges = connection.execute(
             """SELECT id, from_id AS "from", to_id AS "to", relation
-               FROM logic_edges WHERE document_id = ? ORDER BY rowid""",
+               FROM logic_edges WHERE document_id = ? AND from_id IN (SELECT id FROM logic_nodes WHERE archived=0) ORDER BY rowid""",
             (document_id,),
         )
         graph = {"documentId": document_id, "nodes": nodes, "edges": [dict(edge) for edge in edges]}
+        if document["paperType"]:
+            from .paper_types import PROFILES
+            profile = PROFILES[document["paperType"]]
+            graph.update(paperType=document["paperType"], typeName=profile["name"], layerNames=profile["layers"])
+            for node in nodes:
+                node["roleLabel"] = profile["roles"][f'{node["kind"]}:{node["level"]}']
         if include_document:
             graph.update(document)
         return graph

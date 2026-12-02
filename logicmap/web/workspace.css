@@ -645,3 +645,7 @@ dialog input, dialog textarea {
 #inspector-panel::backdrop { background: var(--pearl); opacity: 1; backdrop-filter: none; }
 #inspector-panel .inspector-head { justify-content: space-between; background: var(--surface); }
 #inspector-panel.source-wide { width: min(1120px, 94vw); }
+
+#paper-profile { pointer-events: auto; font-size: 12px; }
+#type-choice { width: 100%; padding: 8px; font: inherit; }
+#type-help, #type-file { margin: 12px 0; color: var(--ink-muted); overflow-wrap: anywhere; }

@@ -34,9 +34,10 @@ function numberNodes(nodes) {
     a.anchor.page - b.anchor.page || a.anchor.charStart - b.anchor.charStart ||
     a.anchor.charEnd - b.anchor.charEnd || a.id.localeCompare(b.id));
   return sourceOrder.map(node => {
-    const number = (counts.get(node.kind) ?? 0) + 1;
-    counts.set(node.kind, number);
-    return {...node, shortLabel: (kinds[node.kind] ?? node.kind) + ' ' + number};
+    const role = node.roleLabel ?? kinds[node.kind] ?? node.kind;
+    const number = (counts.get(role) ?? 0) + 1;
+    counts.set(role, number);
+    return {...node, shortLabel: role + ' ' + number};
   });
 }
 
@@ -308,6 +309,7 @@ function resetView(id, session = null) {
   message('job-error', '');
   el('retry').hidden = true;
   el('graph-stats').textContent = '';
+  el('paper-profile').hidden = true;
   message('graph-message', id ? '문서를 불러오는 중…' : '');
   renderDocuments();
   renderGraphSelection();
@@ -338,11 +340,9 @@ async function syncDocument(doc) {
     el('status').dataset.state = state ?? '';
     message('job-error', jobErrors[job?.error] ?? job?.error ?? '');
     el('retry').hidden = state !== 'failed';
-    if (state && state !== 'done' && state !== 'failed') {
-      message('graph-message', '처리가 끝나면 논리 지도가 표시됩니다.');
-      return;
-    }
-
+    const pending = state && state !== 'done' && state !== 'failed';
+    el('paper-profile').disabled = Boolean(pending);
+    if (pending && graph.nodes.length) return;
     const version = JSON.stringify([doc.documentId, state, job?.attempts, doc.draftRevision]);
     if (graphVersion === version) return;
     const data = await request('/documents/' + encodeURIComponent(doc.documentId) + '/graph', { signal });
@@ -352,8 +352,10 @@ async function syncDocument(doc) {
     graph = {...data, nodes: numberNodes(data.nodes)};
     clearDetail();
     graphView?.setData(graph);
+    el('paper-profile').hidden = false;
+    el('paper-profile').textContent = graph.typeName ?? '유형 선택';
     el('graph-stats').textContent = '노드 ' + graph.nodes.length + ' · 관계 ' + graph.edges.length;
-    message('graph-message', graph.nodes.length ? '' : doc.draftRevision != null ? '첫 주장을 추가해 논문 작성을 시작하세요.' : '표시할 노드가 없습니다.');
+    message('graph-message', graph.nodes.length ? '' : pending ? '논리 지도를 분석하고 있어요.' : doc.draftRevision != null ? '첫 주장을 추가해 논문 작성을 시작하세요.' : '표시할 노드가 없습니다.');
     renderGraphSelection();
   } catch (error) {
     if (current()) message('job-error', displayError(error));
@@ -480,6 +482,42 @@ el('auth-dialog').addEventListener('cancel', event => {
 });
 el('auth-dialog').addEventListener('close', () => { el('token').value = ''; });
 
+function choosePaperType(name, selected, file) {
+  const dialog = el('type-dialog'), choice = el('type-choice'), hint = el('type-help');
+  const controller = new AbortController();
+  dialog.returnValue = '';
+  choice.value = selected ?? '';
+  el('type-file').textContent = name;
+  hint.textContent = file ? '제목과 본문 도입부에서 유형 단서를 확인하고 있어요.' : '새 지도가 완성될 때까지 기존 지도를 볼 수 있어요.';
+  dialog.showModal();
+  if (file) {
+    const body = new FormData();
+    body.append('file', file);
+    request('/paper-type-preview', {method: 'POST', body, signal: controller.signal}).then(result => {
+      if (controller.signal.aborted || choice.value) return;
+      choice.value = result.recommended ?? '';
+      hint.textContent = result.recommended ? '본문 단서에 따른 추천이에요. 유형을 변경할 수 있어요.' : '유형을 특정하기 어려워요. 연구 목적에 맞게 선택하세요.';
+    }).catch(() => {
+      if (!controller.signal.aborted) hint.textContent = '연구 목적에 맞는 유형을 선택하세요.';
+    });
+  }
+  choice.onchange = () => { hint.textContent = choice.selectedOptions[0].textContent; };
+  return new Promise(resolve => dialog.addEventListener('close', () => {
+    controller.abort();
+    resolve(dialog.returnValue === 'apply' ? choice.value : null);
+  }, {once: true}));
+}
+
+el('paper-profile').addEventListener('click', async () => {
+  const id = documentId;
+  const type = await choosePaperType(el('doc-title').textContent, graph.paperType);
+  if (!type || id !== documentId || type === graph.paperType) return;
+  try {
+    await request('/documents/' + id + '/reanalyze', {method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({paperType:type})});
+    await refresh();
+  } catch (error) { message('job-error', displayError(error)); }
+});
+
 async function uploadFile(file, analysisFocus = '', showPaper = true) {
   if (uploading) throw new Error('진행 중인 업로드가 끝나면 다시 시도하세요.');
   const credential = token;
@@ -491,6 +529,9 @@ async function uploadFile(file, analysisFocus = '', showPaper = true) {
   el('upload').disabled = true;
   message('upload-feedback', file.name + ' 업로드 중…');
   try {
+    const type = await choosePaperType(file.name, null, file);
+    if (!type || token !== credential) { message('upload-feedback', ''); return null; }
+    body.append('paperType', type);
     const result = await request('/documents', { method: 'POST', body });
     if (credential !== token) return;
     message('upload-feedback', file.name + ' 업로드 완료');
@@ -782,7 +823,7 @@ async function openNodeChat(node) {
   try {
     const session = await request('/nodes/' + encodeURIComponent(id) + '/session', {
       method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({parentId: activeSession?.sessionId, title: '노드 인젝션 · ' + node.shortLabel}),
+      body: JSON.stringify({parentId: activeSession?.archivedParent ?? activeSession?.sessionId, title: '노드 인젝션 · ' + node.shortLabel}),
     });
     if (requestId !== injectionRequest) return;
     nodeSession = {...session, nodeLabel: node.shortLabel};

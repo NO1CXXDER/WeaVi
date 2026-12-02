@@ -51,10 +51,14 @@ def process_next(directory: Path, extractor: Callable[..., dict] = extract) -> b
         failure = "Codex extraction failed. Check CLI login, connectivity and JSON output."
         text = "\n".join(pages)
         focus = job.get("analysisFocus")
-        raw = extractor(text, focus) if focus else extractor(text)
+        paper_type = job.get("paperType")
+        if paper_type:
+            raw = extractor(text, focus, paper_type=paper_type)
+        else:
+            raw = extractor(text, focus) if focus else extractor(text)
         candidates = len(raw["nodes"])
         failure = "No usable graph with verified source anchors."
-        graph = validate_graph(raw, pages)
+        graph = validate_graph(raw, pages, paper_type)
         verified = len(graph["nodes"])
         failure = "Could not store the extraction result."
         graph_store.save_result(directory, job, pages, graph)

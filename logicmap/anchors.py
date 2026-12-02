@@ -7,6 +7,8 @@ from uuid import uuid4
 
 from rapidfuzz import fuzz
 
+from .paper_types import PROFILES
+
 
 MIN_SCORE = 90
 LEVEL = {"claim": 1, "assumption": 2, "definition": 2, "evidence": 3, "method": 3, "limitation": 3}
@@ -79,7 +81,7 @@ def _match(needle: str, pages: list[tuple[str, array]]) -> tuple[int, int, int] 
     return best
 
 
-def validate_graph(raw_graph: dict, pages: list[str]) -> dict:
+def validate_graph(raw_graph: dict, pages: list[str], paper_type: str | None = None) -> dict:
     """Convert a schema-checked extraction to nodes with page-relative character offsets."""
     normalized = [_normalize(page) for page in pages]
     counts = Counter(node["tempId"] for node in raw_graph["nodes"])
@@ -87,6 +89,9 @@ def validate_graph(raw_graph: dict, pages: list[str]) -> dict:
     nodes = []
     for node in raw_graph["nodes"]:
         temp_id = node["tempId"]
+        level = node["level"] if paper_type else LEVEL[node["kind"]]
+        if paper_type and f'{node["kind"]}:{level}' not in PROFILES[paper_type]["roles"]:
+            continue
         if counts[temp_id] != 1:
             continue
         quote, _ = _normalize(node["anchor"]["quote"])
@@ -97,7 +102,7 @@ def validate_graph(raw_graph: dict, pages: list[str]) -> dict:
         node_id = str(uuid4())
         node_ids[temp_id] = node_id
         nodes.append({
-            "id": node_id, "kind": node["kind"], "level": LEVEL[node["kind"]],
+            "id": node_id, "kind": node["kind"], "level": level,
             "text": node["text"], "status": "ai_extracted", "confidence": node["confidence"],
             "anchor": {"page": index + 1, "charStart": start, "charEnd": end,
                        "quote": pages[index][start:end]},

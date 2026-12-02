@@ -122,6 +122,14 @@ def initialize_storage(directory: Path) -> None:
             )
             """
         )
+        for table, column, declaration in [
+            ("documents", "paper_type", "TEXT"),
+            ("jobs", "target_type", "TEXT"),
+            ("logic_nodes", "archived", "INTEGER NOT NULL DEFAULT 0"),
+        ]:
+            columns = {row["name"] for row in connection.execute(f"PRAGMA table_info({table})")}
+            if column not in columns:
+                connection.execute(f"ALTER TABLE {table} ADD COLUMN {column} {declaration}")
         # This column is added under the existing startup writer lock on older volumes.
         if "analysis_focus" not in {row["name"] for row in connection.execute("PRAGMA table_info(jobs)")}:
             connection.execute("ALTER TABLE jobs ADD COLUMN analysis_focus TEXT NOT NULL DEFAULT ''")
@@ -232,7 +240,7 @@ def _new_document(
 
 def register_upload(
     directory: Path, title: str, kind: str, content: bytes, pages: list[str], error: str | None,
-    analysis_focus: str = "", project_id: str | None = None,
+    analysis_focus: str = "", project_id: str | None = None, paper_type: str | None = None,
 ) -> dict[str, str]:
     job_id = str(uuid4())
     state, attempts = ("uploaded", 0) if error is None else ("failed", 1)
@@ -242,8 +250,8 @@ def register_upload(
             ((document_id, number, text) for number, text in enumerate(pages, start=1)),
         )
         connection.execute(
-            "INSERT INTO jobs (id, document_id, state, error, attempts, analysis_focus) VALUES (?, ?, ?, ?, ?, ?)",
-            (job_id, document_id, state, error, attempts, analysis_focus),
+            "INSERT INTO jobs (id, document_id, state, error, attempts, analysis_focus, target_type) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (job_id, document_id, state, error, attempts, analysis_focus, paper_type),
         )
     return {"documentId": document_id, "jobId": job_id}
 

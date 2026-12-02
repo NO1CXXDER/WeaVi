@@ -5,7 +5,7 @@ stylesheet.rel = "stylesheet";
 stylesheet.href = new URL("./graph.css", import.meta.url).href;
 document.head.append(stylesheet);
 
-const layerNames = ["위층 · 주장", "가운데층 · 가정·정의", "아래층 · 근거·방법·한계"];
+const defaultLayers = ["위층 · 주장", "가운데층 · 가정·정의", "아래층 · 근거·방법·한계"];
 const levelZ = level => (2 - level) * 58;
 const dashed = edge => edge.relation === "assumes" || edge.relation === "defines";
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -33,6 +33,7 @@ export function createGraph(container, onSelect, kindNames, onBackground, onOpen
   labels.className = "map-labels";
   guides.setAttribute("aria-hidden", "true");
   container.classList.add("logicmap-graph");
+  let layerNames = defaultLayers;
   const tags = layerNames.map(() => {
     const tag = document.createElement("span");
     tag.className = "plane-tag";
@@ -397,6 +398,7 @@ export function createGraph(container, onSelect, kindNames, onBackground, onOpen
   return {
     get available() { return Boolean(graph); },
     setData(data) {
+      layerNames = data.layerNames ?? defaultLayers;
       if (!graph) return;
       graph.camera().clearViewOffset();
       previousHit = null;
