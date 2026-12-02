@@ -70,18 +70,29 @@ export function createComposer({request, upload, requireLogin, displayError, onQ
     el('answer').hidden = !latest;
     el('answer-question').textContent = latest?.prompt ?? '';
     el('answer-text').textContent = latest ? answerText(latest) : '';
-    el('answer-sources').replaceChildren(...sourceList(latest?.sources ?? [], authored));
+    const expanded = new Set([...el('answer').querySelectorAll('details[open]')].map(item => item.dataset.questionId));
+    function citations(record) {
+      if (!record?.sources?.length) return [];
+      const details = document.createElement('details');
+      details.dataset.questionId = record.questionId;
+      details.open = expanded.has(record.questionId);
+      const summary = document.createElement('summary');
+      summary.textContent = '출처 ' + record.sources.length + '개';
+      details.append(summary, ...sourceList(record.sources, authored));
+      return [details];
+    }
+    el('answer-sources').replaceChildren(...citations(latest));
     const historyList = el('answer-history');
-    const expanded = new Set([...historyList.querySelectorAll('details[open]')].map(item => item.dataset.questionId));
-    const entries = previous.map(record => {
-      const entry = document.createElement('details');
-      entry.dataset.questionId = record.questionId;
-      entry.open = expanded.has(record.questionId);
-      const heading = document.createElement('summary');
-      heading.textContent = record.prompt;
+    const entries = previous.reverse().map(record => {
+      const entry = document.createElement('article');
+      entry.className = 'chat-turn';
+      const question = document.createElement('p');
+      question.className = 'chat-question';
+      question.textContent = record.prompt;
       const answer = document.createElement('p');
+      answer.className = 'chat-answer';
       answer.textContent = answerText(record);
-      entry.append(heading, answer, ...sourceList(record.sources ?? [], authored));
+      entry.append(question, answer, ...citations(record));
       return entry;
     });
     historyList.replaceChildren(...entries);
@@ -133,7 +144,7 @@ export function createComposer({request, upload, requireLogin, displayError, onQ
     if (!nextDocument) readingStates.clear();
     readingKey = nextDocument ? JSON.stringify([nextDocument, nextSession]) : null;
     const saved = readingStates.get(readingKey);
-    restoreScroll = saved?.top ?? 0;
+    restoreScroll = saved?.top ?? Number.MAX_SAFE_INTEGER;
     view.abort();
     view = new AbortController();
     clearTimeout(pollTimer);

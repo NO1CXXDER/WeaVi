@@ -382,9 +382,9 @@ mark { background: color-mix(in srgb, var(--accent) 17%, white); color: var(--in
 #answer-sources { display: grid; gap: 4px; margin-top: 10px; }
 #answer-sources button, #answer-history button { padding: 6px 12px; color: var(--accent); background: var(--soft); border-radius: 3px; }
 
-#answer-question {
+#answer-question, .chat-question {
   width: fit-content; max-width: 90%; margin: 0 0 12px auto; padding: 9px 16px;
-  border-radius: 3px; background: var(--soft); white-space: pre-wrap;
+  border-radius: 20px; background: var(--soft); white-space: pre-wrap;
 }
 #answer-history:empty, #answer-question:empty { display: none; }
 #answer-history, #answer-sources { overflow-wrap: anywhere; }
@@ -400,7 +400,7 @@ mark { background: color-mix(in srgb, var(--accent) 17%, white); color: var(--in
 #composer, #composer-status { max-width: 920px; margin: 0 auto; }
 #composer {
   padding: 6px 8px; border: 1px solid var(--control-line);
-  border-radius: 3px; background: var(--surface);
+  border-radius: 24px; background: var(--surface);
 }
 #composer:focus-within { border-color: var(--focus); }
 .composer-row { display: flex; align-items: flex-end; gap: 6px; }
@@ -411,8 +411,8 @@ mark { background: color-mix(in srgb, var(--accent) 17%, white); color: var(--in
 #attach { font: 27px/1 system-ui, sans-serif; color: var(--ink); }
 #attach:hover { background: var(--hover); }
 #prompt {
-  flex: 1; min-width: 0; min-height: 40px; max-height: 110px;
-  field-sizing: content; padding: 8px 0; border: 0; outline: none;
+  display: block; width: 100%; min-width: 0; min-height: 44px; max-height: 120px;
+  field-sizing: content; padding: 10px 12px; border: 0; outline: none;
   resize: none; background: transparent; line-height: 24px;
 }
 #prompt::placeholder { color: var(--subtle); }
@@ -470,8 +470,7 @@ dialog input, dialog textarea {
   }
   #composer, #composer-status { width: 100%; }
   #prompt {
-    field-sizing: fixed;
-    height: 40px;
+    field-sizing: content;
     overflow-y: auto;
   }
   #composer-status {
@@ -635,10 +634,14 @@ dialog input, dialog textarea {
 .canvas-caption { border: 0; border-radius: 0; padding: 4px 6px; background: var(--canvas); }
 .canvas-caption b { font-size: 18px; letter-spacing: -.05em; }
 .live-dot { display: none; }
-#answer-question { border: 1px solid var(--line); font-weight: 600; }
+#answer-question, .chat-question { font-weight: 400; }
+.chat-turn { margin-bottom: 32px; }
+.chat-answer { white-space: pre-wrap; line-height: 1.7; font-size: 16px; }
 #answer-sources blockquote { background: var(--pearl); padding: 12px 16px; }
-#attach, #send-prompt, .map-actions button { border-radius: 3px; }
-#chat-composer-slot .composer-dock { border-top: 1px solid var(--line); padding-top: 14px; }
+#attach, #send-prompt { border-radius: 50%; }
+#send-prompt { margin-inline-start: auto; }
+.map-actions button { border-radius: 3px; }
+#chat-composer-slot .composer-dock { padding-block: 10px 14px; grid-template-rows: auto auto; }
 #start-actions { flex-direction: column; align-items: flex-start; gap: 24px; padding-inline: clamp(28px, 12vw, 200px); }
 #start-actions h2 { font-size: clamp(48px, 7.2vw, 112px); letter-spacing: -.075em; line-height: 1.05; font-weight: 700; }
 .canvas-area:has(#start-actions:not([hidden])) .canvas-caption { display: none; }
