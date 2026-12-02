@@ -1,16 +1,5 @@
 const el = id => document.getElementById(id);
-const sortKey = 'lovis.library.sort';
 const dateFormatter = new Intl.DateTimeFormat('ko-KR', {year: 'numeric', month: '2-digit', day: '2-digit'});
-
-function readPreference(storage, key, fallback) {
-  try { return window[storage].getItem(key) ?? fallback; }
-  catch { return fallback; }
-}
-
-function savePreference(storage, key, value) {
-  try { window[storage].setItem(key, value); }
-  catch { /* Keep the current choice in memory for this visit. */ }
-}
 
 function timestamp(value) {
   if (!value) return NaN;
@@ -38,23 +27,8 @@ function span(className, text) {
 export function createLibrary({request, refresh, openDocument, openSession, newSession, requireLogin, displayError, states}) {
   let view = {documents: [], sessions: [], documentId: null, sessionId: null};
   const expanded = new Set();
-  let sort = readPreference('localStorage', sortKey, 'newest') === 'oldest' ? 'oldest' : 'newest';
   let listKey, editor = null, saving = false;
   const dialog = el('library-dialog');
-  el('document-sort').value = sort;
-
-  function sortedDocuments(items) {
-    const ordered = items.slice();
-    // The API supplies newest inserts first even when timestamps tie.
-    if (sort === 'oldest') ordered.reverse();
-    return ordered.sort((a, b) => {
-      const at = timestamp(a.createdAt), bt = timestamp(b.createdAt);
-      if (!Number.isFinite(at)) return Number.isFinite(bt) ? 1 : 0;
-      if (!Number.isFinite(bt)) return -1;
-      return sort === 'oldest' ? at - bt : bt - at;
-    });
-  }
-
   function action(className, title, handler) {
     const button = control('library-action ' + className, '⋯', handler);
     button.title = title;
@@ -63,10 +37,10 @@ export function createLibrary({request, refresh, openDocument, openSession, newS
     return button;
   }
 
-  function sessionRow(session) {
+  function sessionRow(session, label = session.title) {
     const row = document.createElement('div');
     row.className = 'library-row';
-    const item = control('session-option', session.title, () => openSession(session));
+    const item = control('session-option', label, () => openSession(session));
     item.dataset.sessionId = session.sessionId;
     item.title = session.title;
     if (view.sessionId === session.sessionId) item.setAttribute('aria-current', 'true');
@@ -115,7 +89,8 @@ export function createLibrary({request, refresh, openDocument, openSession, newS
     create.textContent = '+';
     create.dataset.documentId = doc.documentId;
     row.append(toggle, item, create);
-    children.append(...conversations.map(sessionRow));
+    children.append(...conversations.map(session => sessionRow(session,
+      session.isDefault && session.title === doc.title ? '기본 대화' : session.title)));
     if (!conversations.length) children.append(span('library-empty', '대화 없음'));
     group.append(row, children);
     return group;
@@ -124,7 +99,7 @@ export function createLibrary({request, refresh, openDocument, openSession, newS
   function render({documents = [], sessions = [], documentId = null, sessionId = null} = {}) {
     if (documentId && (documentId !== view.documentId || sessionId !== view.sessionId)) expanded.add(documentId);
     view = {documents, sessions, documentId, sessionId};
-    const key = JSON.stringify([view, sort]);
+    const key = JSON.stringify(view);
     if (key === listKey) return;
     listKey = key;
     const paperSessions = el('paper-session-list'), docs = el('documents');
@@ -133,23 +108,22 @@ export function createLibrary({request, refresh, openDocument, openSession, newS
     const byPaper = new Map(documents.map(doc => [doc.documentId, []]));
     for (const session of sessions) byPaper.get(session.documentId)?.push(session);
     const conversations = byPaper.get(documentId) ?? [];
-    paperSessions.replaceChildren(...conversations.map(sessionRow));
+    paperSessions.replaceChildren(...conversations.map(session => sessionRow(session)));
     el('paper-sessions').hidden = !conversations.length;
-    const visible = sortedDocuments(documents);
     const titles = new Set(), duplicates = new Set();
-    for (const doc of visible) {
+    for (const doc of documents) {
       if (titles.has(doc.title)) duplicates.add(doc.title);
       titles.add(doc.title);
     }
-    el('doc-count').textContent = visible.length;
-    docs.replaceChildren(...visible.map(doc => documentRow(doc, duplicates.has(doc.title), byPaper.get(doc.documentId))));
-    if (!visible.length) docs.append(span('library-empty', '표시할 문서가 없습니다.'));
+    el('doc-count').textContent = documents.length;
+    docs.replaceChildren(...documents.map(doc => documentRow(doc, duplicates.has(doc.title), byPaper.get(doc.documentId))));
+    if (!documents.length) docs.append(span('library-empty', '표시할 문서가 없습니다.'));
     if (restore) {
       const buttons = [...restore.querySelectorAll('button')];
       const replacement = buttons.find(btn => btn.className === previous.className &&
         (btn.dataset.sessionId ?? btn.dataset.documentId) ===
         (previous.dataset.sessionId ?? previous.dataset.documentId));
-      (replacement && !replacement.closest('[hidden]') ? replacement : el('document-sort')).focus({preventScroll: true});
+      (replacement && !replacement.closest('[hidden]') ? replacement : document.querySelector('.document-library > summary')).focus({preventScroll: true});
     }
   }
 
@@ -200,12 +174,6 @@ export function createLibrary({request, refresh, openDocument, openSession, newS
   dialog.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
   dialog.addEventListener('close', () => { if (!dialog.open) editor = null; });
   el('library-form').addEventListener('submit', submit);
-  el('document-sort').addEventListener('change', event => {
-    sort = event.target.value;
-    savePreference('localStorage', sortKey, sort);
-    render(view);
-  });
-
   function reset() {
     expanded.clear();
     editor = null;

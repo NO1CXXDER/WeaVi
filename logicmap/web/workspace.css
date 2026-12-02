@@ -191,24 +191,19 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
 @media (hover: none) {
   .library-row .library-action { opacity: 1; }
 }
-.document-library { position: relative; }
-.document-library[open] > summary { width: fit-content; max-width: calc(100% - 90px); }
-.library-sort { position: absolute; top: 0; right: 0; height: 36px; display: flex; align-items: center; }
-#document-sort {
-  font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--control-line);
-  border-radius: 3px; padding: 5px 8px;
-}
-#document-sort { font-size: 12px; font-weight: 700; border-radius: var(--control-radius); }
-.document-library > summary { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 8px; list-style: none; font-size: 15px; }
+.document-library > summary { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 8px; list-style: none; font-size: 16px; font-weight: 700; color: var(--ink); }
 .document-library > summary::-webkit-details-marker { display: none; }
 .canvas-caption .switch-label { pointer-events: auto; }
-.paper-sessions { margin: 0 0 4px 14px; padding-left: 6px; border-left: 1px solid var(--line); }
+.paper-sessions { margin: 2px 0 8px 35px; padding-left: 10px; border-left: 1px solid var(--line); }
 .session-option {
   min-width: 0; flex: 1; padding: 7px 8px; text-align: left; overflow: hidden;
   white-space: nowrap; text-overflow: ellipsis; border-radius: var(--control-radius); font-size: 14px;
 }
 .session-option:hover { background: var(--soft); }
 .session-option[aria-current="true"] { background: var(--selected); border-inline-start: 2px solid var(--accent); }
+.paper-sessions .session-option { font-size: 13px; color: var(--ink-muted); }
+.paper-sessions .session-option[aria-current="true"] { color: var(--accent); background: var(--selected); border: 0; }
+.paper-row .document[aria-current="true"] { background: var(--soft); border: 0; }
 .paper-sessions .library-empty { display: block; }
 .document-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
 .document-date, .library-empty { font-size: 11px; color: var(--subtle); }
@@ -224,7 +219,7 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
 .document[aria-current="true"], .node-option[aria-current="true"] {
   background: var(--selected); border-inline-start: 2px solid var(--accent);
 }
-.document-title { display: block; font-size: 14px; }
+.document-title { display: block; font-size: 15px; font-weight: 650; }
 .document-state { display: block; font-size: 11px; color: var(--subtle); }
 .node-option { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
 .node-label { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
