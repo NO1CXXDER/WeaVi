@@ -660,7 +660,7 @@ dialog input, dialog textarea {
 @media (min-width: 834px) {
   .document-header { left: 0; top: 0; right: 0; max-width: none; min-height: 64px; display: flex; align-items: center; padding: 8px 20px 8px 70px; border-bottom: 1px solid var(--line); border-radius: 0; }
   .document-heading { min-width: 0; }
-  .document-heading h1 { font-size: clamp(19px, 1.75vw, 28px); font-weight: 700; letter-spacing: -.045em; }
+  .document-heading h1, #chat-heading { font-size: clamp(19px, 1.75vw, 24px); font-weight: 700; letter-spacing: -.045em; }
   .rail { top: 10px; left: 12px; }
   #graph-reader.analyzing .inspector { padding-inline: clamp(16px, 2.4vw, 44px); border: 0; border-radius: 0; }
   #graph-reader.analyzing #chat-panel { border-right: 1px solid var(--line); }
@@ -691,3 +691,5 @@ dialog input, dialog textarea {
   border-top: 1px solid; border-right: 1px solid; transform: rotate(45deg);
 }
 .flow-isolated { display: grid; gap: 8px; padding-block: 16px; }
+
+.document-heading .status { font-size: 14px; }

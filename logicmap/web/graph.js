@@ -39,7 +39,11 @@ export function createGraph(container, onSelect, kindNames, onBackground) {
     tag.hidden = true;
     return tag;
   });
-  container.replaceChildren(guides, stage, ...tags, labels);
+  const breath = document.createElement("span");
+  breath.className = "node-breath";
+  breath.hidden = true;
+  breath.setAttribute("aria-hidden", "true");
+  container.replaceChildren(guides, stage, breath, ...tags, labels);
 
   let graph;
   let nodes = [], links = [];
@@ -172,9 +176,16 @@ export function createGraph(container, onSelect, kindNames, onBackground) {
       return node.kind === "claim" ? 1 : 0;
     }
     const ranked = shown.sort((a, b) => priority(b) - priority(a) || b.degree - a.degree);
+    breath.hidden = true;
     for (const node of ranked) {
       const p = project(node);
       if (p.x < 0 || p.x > width || p.y < 0 || p.y > height) continue;
+      if (breath.hidden) {
+        breath.style.left = p.x + "px";
+        breath.style.top = p.y + "px";
+        breath.toggleAttribute("data-selected", node.id === selected);
+        breath.hidden = false;
+      }
       const button = buttons.get(node.id);
       const w = Math.min(width - 8, node.labelWidth);
       const h = 26;

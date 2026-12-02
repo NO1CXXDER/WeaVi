@@ -77,14 +77,29 @@
   white-space: nowrap;
 }
 
-@keyframes map-breathe {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.012); }
+/* Animate a node halo independently of its label and pointer target. */
+.node-breath {
+  position: absolute;
+  z-index: 1;
+  width: 38px;
+  height: 38px;
+  margin: -19px;
+  border-radius: 50%;
+  pointer-events: none;
+  color: var(--ink-muted);
 }
-
+.node-breath[data-selected] { color: var(--accent); }
 @media (prefers-reduced-motion: no-preference) {
-  .canvas-area:not(:hover):not(:focus-within):not(:has(#node-tools [aria-pressed="true"]))
-    .logicmap-graph:has(.map-label:not([hidden])):not(:has(.map-label[aria-pressed="true"])) {
-    animation: map-breathe 8s ease-in-out infinite;
+  .node-breath::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 1.5px solid currentColor;
+    border-radius: inherit;
+    animation: node-breathe 3.8s ease-in-out infinite;
   }
+}
+@keyframes node-breathe {
+  0%, 100% { transform: scale(.65); opacity: .2; }
+  50% { transform: scale(1.12); opacity: .62; }
 }
