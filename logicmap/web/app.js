@@ -945,6 +945,7 @@ for (const tool of el('node-tools').children) {
     drag.moved = true;
     tool.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
     tool.classList.add('dragging');
+    if (tool.id === 'inject') return; // Resolve the chat target only on release.
     const target = graphView?.nodeAt(event.clientX, event.clientY);
     if (drag.target === target) return;
     clearTimeout(injectionHover);
