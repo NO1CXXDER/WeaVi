@@ -104,25 +104,38 @@ export function createGraph(container, onSelect, kindNames, onBackground) {
 
   // Orbit around the current controls target, so manual pan and zoom remain the baseline.
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
-  let interacting = false, resumeAfter = 0, lastFrame = 0, phase = 0;
+  const orbitToggle = document.getElementById("map-orbit");
+  const orbitKey = "weavi.map.orbit";
+  let orbitPreference = null;
+  try { orbitPreference = localStorage.getItem(orbitKey); } catch { /* Storage is optional. */ }
+  function syncOrbit() {
+    orbitToggle.checked = orbitPreference === null ? !motion.matches : orbitPreference === "on";
+    lastFrame = 0;
+    repaint();
+  }
+  let interacting = false, resumeAfter = 0, lastFrame = 0;
   function glide(now) {
-    const dt = lastFrame ? Math.min(now - lastFrame, 64) / 1000 : 0;
+    const dt = lastFrame ? (now - lastFrame) / 1000 : 0;
     lastFrame = now;
     if (!dt || interacting || now < resumeAfter) return;
-    const next = phase + dt * Math.PI / 8;
-    const yaw = .24 * (Math.sin(next) - Math.sin(phase));
-    const pitch = .075 * (Math.sin(next * 2) - Math.sin(phase * 2));
-    phase = next;
     const camera = graph.camera();
     const target = graph.controls().target;
-    const right = camera.position.clone().setFromMatrixColumn(camera.matrixWorld, 0);
-    const up = camera.position.clone().setFromMatrixColumn(camera.matrixWorld, 1);
-    camera.position.sub(target).applyAxisAngle(up, yaw).applyAxisAngle(right, pitch).add(target);
-    camera.up.applyAxisAngle(up, yaw).applyAxisAngle(right, pitch);
+    // Z is the map's vertical axis. Constant angular speed keeps all three
+    // layers upright and gives foreground and background nodes different paths.
+    const angle = dt * Math.PI / 32;
+    camera.position.sub(target).applyAxisAngle(orbitAxis, angle).add(target);
+    camera.up.applyAxisAngle(orbitAxis, angle);
     camera.lookAt(target);
     camera.updateMatrixWorld();
   }
-  motion.addEventListener("change", repaint);
+  let orbitAxis;
+  orbitToggle.addEventListener("change", () => {
+    orbitPreference = orbitToggle.checked ? "on" : "off";
+    try { localStorage.setItem(orbitKey, orbitPreference); } catch { /* Use in memory. */ }
+    syncOrbit();
+  });
+  motion.addEventListener("change", syncOrbit);
+  syncOrbit();
   document.addEventListener("visibilitychange", () => { lastFrame = 0; repaint(); });
 
   function paint(now) {
@@ -130,7 +143,7 @@ export function createGraph(container, onSelect, kindNames, onBackground) {
     if (!graph) return;
     const width = container.clientWidth, height = container.clientHeight;
     const shown = nodes.filter(node => visible(node) && Number.isFinite(node.x));
-    if (shown.length && width && height && !motion.matches && !document.hidden) {
+    if (shown.length && width && height && orbitToggle.checked && !document.hidden) {
       glide(now);
       repaint();
     } else lastFrame = 0;
@@ -286,6 +299,7 @@ export function createGraph(container, onSelect, kindNames, onBackground) {
         if (fitOnSettle) { fitOnSettle = false; fit(); }
         repaint();
       });
+    orbitAxis = graph.camera().up.clone().set(0, 0, 1);
     graph.camera().up.set(0, 0, 1);
     graph.cameraPosition({x: 85, y: -360, z: 145}, {x: 0, y: 0, z: 0});
     graph.controls().update();
