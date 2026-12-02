@@ -645,7 +645,6 @@ dialog input, dialog textarea {
   .document-heading { min-width: 0; }
   .document-heading h1 { font-size: clamp(19px, 1.75vw, 28px); font-weight: 700; letter-spacing: -.045em; }
   .rail { top: 10px; left: 12px; }
-  .rail-button { border: 1px solid var(--control-line); background: var(--surface); }
   #graph-reader.analyzing .inspector { padding-inline: clamp(16px, 2.4vw, 44px); border: 0; border-radius: 0; }
   #graph-reader.analyzing #chat-panel { border-right: 1px solid var(--line); }
   #graph-reader.analyzing #map-panel { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
