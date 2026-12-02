@@ -170,28 +170,59 @@ function clearDetail() {
 }
 
 function renderOverview(visible) {
-  const nodes = visible;
-  el('inspector-heading').textContent = '주장과 근거';
-  if (!nodes.length) {
-    el('claim-overview').textContent = graph.nodes.length ? '표시할 층을 선택하세요.' : '';
+  const diagram = el('claim-overview');
+  el('inspector-heading').textContent = '논리 흐름';
+  if (!visible.length) {
+    diagram.textContent = graph.nodes.length ? '표시할 층을 선택하세요.' : '';
     return;
   }
-  const evidence = new Set(graph.nodes.filter(node => node.kind === 'evidence').map(node => node.id));
-  const support = new Map();
+  const nodes = new Map(visible.map(node => [node.id, node]));
+  const incoming = new Map();
+  const connected = new Set();
   for (const edge of graph.edges) {
-    if (edge.relation !== 'supports' || !evidence.has(edge.from)) continue;
-    if (!support.has(edge.to)) support.set(edge.to, new Set());
-    support.get(edge.to).add(edge.from);
+    if (!nodes.has(edge.from) || !nodes.has(edge.to)) continue;
+    if (!incoming.has(edge.to)) incoming.set(edge.to, []);
+    incoming.get(edge.to).push(edge);
+    connected.add(edge.from);
+    connected.add(edge.to);
   }
-  const items = nodes.map(node => {
+
+  function nodeButton(node) {
     const item = button('overview-node', () => selectNode(node.id));
     item.dataset.nodeId = node.id;
-    const meta = [node.shortLabel, (node.status === 'user_created' ? '작성 블록 ' : 'p. ') + node.anchor.page];
-    if (node.kind === 'claim') meta.push('지지 근거 ' + (support.get(node.id)?.size ?? 0) + '개');
-    item.append(span('overview-meta', meta.join(' · ')), span('overview-text', node.text));
+    item.append(span('overview-meta', node.shortLabel + ' · p. ' + node.anchor.page), span('overview-text', node.text));
+    item.title = node.text;
     return item;
-  });
-  el('claim-overview').replaceChildren(...items);
+  }
+
+  const relations = {supports: '지지', contradicts: '반박', assumes: '전제', defines: '정의', cites: '인용'};
+  const groups = [];
+  for (const target of visible) {
+    const edges = incoming.get(target.id);
+    if (!edges) continue;
+    const group = document.createElement('div');
+    group.className = 'flow-group';
+    const destination = nodeButton(target);
+    destination.classList.add('flow-target');
+    destination.style.gridRow = '1 / span ' + edges.length;
+    for (const [index, edge] of edges.entries()) {
+      const source = nodeButton(nodes.get(edge.from));
+      source.style.gridRow = index + 1;
+      const link = span('flow-link', relations[edge.relation] ?? edge.relation);
+      link.style.gridRow = index + 1;
+      group.append(source, link);
+    }
+    group.append(destination);
+    groups.push(group);
+  }
+  const isolated = visible.filter(node => !connected.has(node.id));
+  if (isolated.length) {
+    const separate = document.createElement('div');
+    separate.className = 'flow-isolated';
+    separate.append(span('overview-meta', '현재 보기에 연결이 없는 노드'), ...isolated.map(nodeButton));
+    groups.push(separate);
+  }
+  diagram.replaceChildren(...groups);
 }
 
 function applyFilters() {
@@ -219,7 +250,7 @@ function applyFilters() {
     const authored = graph.nodes.find(node => node.id === selectedId)?.status === 'user_created';
     el('inspector-heading').textContent = authored ? '작성한 노드' : '원문 검증';
     el('source-heading').textContent = authored ? '작성 내용 · 출처 메모' : '원문 페이지';
-    el('overview-back').textContent = '목록으로';
+    el('overview-back').textContent = '흐름도로';
   } else {
     renderOverview(visible);
   }

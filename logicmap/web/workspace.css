@@ -335,9 +335,7 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
 #new-paper-session { flex: none; margin-left: auto; }
 #chat-close { margin-left: 0; }
 
-.book-icon { width: 15px; height: 12px; border: 2px solid var(--ink-muted); border-radius: 3px; }
 #claim-overview { padding-block: 8px; }
-.overview-node { display: block; width: 100%; padding: 12px; text-align: left; border-radius: 3px; }
 .overview-meta, .overview-text { display: block; }
 .overview-meta, .source-meta { color: var(--subtle); font-size: 12px; margin-bottom: 5px; }
 .overview-text { font-size: 15px; }
@@ -627,7 +625,6 @@ dialog input, dialog textarea {
 #node-summary { font-size: clamp(19px, 1.65vw, 26px); font-weight: 600; line-height: 1.42; }
 .source, #answer-text { font-size: 16px; line-height: 1.7; }
 .source { border: 1px solid var(--line); }
-.overview-node { border-bottom: 1px solid var(--line); border-radius: 0; padding: 14px 2px; }
 .overview-meta, .source-meta, .canvas-caption small, .count { font-variant-numeric: tabular-nums; }
 .overview-meta, .source-meta { font-weight: 600; }
 .canvas-caption { border: 0; border-radius: 0; padding: 4px 6px; background: var(--canvas); }
@@ -652,5 +649,26 @@ dialog input, dialog textarea {
   .analyzing #inspector-panel { background: var(--surface); }
   #inspector-panel .inspector-head { background: inherit; }
 }
-.book-icon { position: relative; flex: none; width: 18px; height: 14px; border-radius: 2px; color: var(--ink); }
-.book-icon::before { content: ""; position: absolute; inset: 0 auto 0 6px; border-left: 2px solid currentColor; }
+
+.flow-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(48px, 5vw, 76px) minmax(0, 1fr);
+  align-items: stretch;
+  row-gap: 8px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+.overview-node {
+  grid-column: 1; min-width: 0; padding: 10px 12px; text-align: left;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 3px;
+}
+.flow-target { grid-column: 3; display: grid; align-content: center; border-color: var(--control-line); }
+.flow-link {
+  grid-column: 2; align-self: center; text-align: center; font-size: 12px;
+  color: var(--ink-muted); position: relative; padding-bottom: 4px; border-bottom: 1px solid currentColor;
+}
+.flow-link::after {
+  content: ""; position: absolute; bottom: -3px; right: 1px; width: 5px; height: 5px;
+  border-top: 1px solid; border-right: 1px solid; transform: rotate(45deg);
+}
+.flow-isolated { display: grid; gap: 8px; padding-block: 16px; }
