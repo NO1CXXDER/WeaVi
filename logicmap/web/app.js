@@ -347,6 +347,7 @@ function setSession(session) {
 }
 
 function resetView(id, session = null) {
+  el('paper-sessions').open = false;
   clearInjection();
   viewRequest.abort();
   viewRequest = new AbortController();
@@ -453,6 +454,11 @@ function openDocument(doc, session = null) {
 }
 
 function openSession(session) {
+  const picker = el('paper-sessions');
+  if (picker.open) {
+    picker.open = false;
+    picker.querySelector('summary').focus({preventScroll: true});
+  }
   clearInjection();
   clearDetail();
   applyFilters();
@@ -618,6 +624,16 @@ const sessionDialog = createSessionDialog({
 const library = createLibrary({
   request, refresh, openDocument: doc => openDocument(doc, defaultSessionFor(doc)),
   openSession, newSession: project => sessionDialog.open(project), requireLogin, states, displayError,
+});
+document.addEventListener('pointerdown', event => {
+  const picker = el('paper-sessions');
+  if (picker.open && !picker.contains(event.target)) picker.open = false;
+});
+el('paper-sessions').addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || !event.currentTarget.open) return;
+  event.stopPropagation();
+  event.currentTarget.open = false;
+  event.currentTarget.querySelector('summary').focus();
 });
 el('new-paper-session').addEventListener('click', () => {
   sessionDialog.open(projects?.find(project => project.projectId === activeSession?.projectId));

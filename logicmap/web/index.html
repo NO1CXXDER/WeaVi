@@ -222,14 +222,14 @@
             <aside id="chat-panel" class="inspector" aria-labelledby="chat-heading" hidden>
               <header class="inspector-head">
                 <h2 id="chat-heading" tabindex="-1">대화</h2>
+                <details id="paper-sessions" hidden>
+                  <summary>대화 목록</summary>
+                  <div id="paper-session-list"></div>
+                </details>
                 <button id="new-paper-session" type="button" class="quiet">새 대화</button>
                 <button hidden id="chat-close" class="quiet" type="button" aria-label="대화 패널 닫기" title="대화 패널 닫기">×</button>
               </header>
               <div id="chat-scroll" tabindex="0" role="region" aria-label="논문 대화 내역">
-                <details id="paper-sessions" class="library-group" hidden>
-                  <summary>이 논문의 대화</summary>
-                  <div id="paper-session-list"></div>
-                </details>
                 <p id="chat-empty">아직 이 논문에 대한 질문이 없어요.</p>
                 <section id="answer" aria-label="프롬프트 결과" hidden>
                   <div id="answer-history"></div>

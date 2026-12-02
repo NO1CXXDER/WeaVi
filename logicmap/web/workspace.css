@@ -337,7 +337,19 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
 .inspector-head { position: sticky; top: 0; z-index: 1; background: var(--sidebar); display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); padding: 10px 0; }
 .inspector-head h2, #note-form h2, #auth-title { font-size: 19px; letter-spacing: -.5px; }
 #chat-heading { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#new-paper-session { flex: none; margin-left: auto; }
+#paper-sessions { position: relative; flex: none; margin-left: auto; }
+#paper-sessions summary {
+  cursor: pointer; padding: 7px 12px; font-size: 14px; border-radius: var(--control-radius);
+  background: var(--soft); color: var(--ink);
+}
+#paper-sessions[open] summary { background: var(--selected); color: var(--accent); }
+#paper-session-list {
+  position: absolute; z-index: 2; inset: calc(100% + 6px) 0 auto auto;
+  width: min(280px, 54vw); max-height: 40vh; overflow: auto;
+  padding: 6px; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--surface);
+}
+#new-paper-session { flex: none; }
+#paper-sessions[hidden] + #new-paper-session { margin-left: auto; }
 #chat-close { margin-left: 0; }
 
 #claim-overview { padding-block: 8px; }
@@ -530,7 +542,7 @@ dialog input, dialog textarea {
 .menu-tools .quiet { background: transparent; color: var(--ink); }
 .menu-tools .quiet:hover:enabled, .menu-tools .quiet:focus-visible { background: var(--soft); }
 .menu-tools .quiet[aria-expanded="true"] { color: var(--accent); }
-#chat-panel[data-node-session] #paper-sessions { display: none; }
+
 #start-actions { position: absolute; inset: 0; display: flex; gap: 12px; justify-content: center; align-items: center; pointer-events: none; }
 #start-actions button { pointer-events: auto; min-height: 44px; padding-inline: 20px; border-radius: 3px; font-size: 17px; }
 #first-draft { color: var(--accent); border: 1px solid currentColor; background: var(--surface); }
