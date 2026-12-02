@@ -87,6 +87,7 @@
               <div id="paper-session-list"></div>
             </details>
             <button id="new-paper-session" type="button" class="quiet">새 대화</button>
+            <button id="diagram-open" class="quiet" type="button" aria-haspopup="dialog">다이어그램 보기</button>
           </div>
           <button id="export-md" type="button" aria-label="MD 내보내기" title="MD 내보내기" hidden>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -128,10 +129,9 @@
             <aside id="inspector-panel" class="inspector" aria-labelledby="inspector-heading" hidden>
               <header class="inspector-head">
                 <h2 id="inspector-heading" tabindex="-1">논리 흐름</h2>
-                <button id="overview-back" type="button" class="quiet" hidden>원래대로 돌아가기</button>
+                <button id="overview-back" type="button" class="quiet" hidden>지도로 돌아가기</button>
                 <button hidden id="inspector-close" class="quiet" type="button" aria-label="패널 닫기" title="패널 닫기">×</button>
               </header>
-              <div id="claim-overview" aria-labelledby="inspector-heading"></div>
               <div id="node-detail" hidden>
                 <div class="selection">
                   <span id="node-kind" class="kind-pill"></span>
@@ -295,6 +295,10 @@
           ><button type="submit" class="primary">연결하기</button>
         </div>
       </form>
+    </dialog>
+    <dialog id="flow-dialog" aria-labelledby="flow-title">
+      <header><h2 id="flow-title">논리 흐름</h2><form method="dialog"><button class="quiet">닫기</button></form></header>
+      <div id="flow-content" tabindex="0" aria-label="논리 흐름 다이어그램"></div>
     </dialog>
   </body>
 </html>

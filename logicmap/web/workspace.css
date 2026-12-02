@@ -251,7 +251,7 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
   display: block; width: 100%; padding: 8px; border-radius: var(--control-radius);
   text-align: left; overflow-wrap: anywhere;
 }
-.document:hover, .node-option:hover, .connections button:hover, .overview-node:hover { background: var(--soft); }
+.document:hover, .node-option:hover, .connections button:hover { background: var(--soft); }
 .document[aria-current="true"], .node-option[aria-current="true"] {
   background: var(--selected); border-inline-start: 2px solid var(--accent);
 }
@@ -365,10 +365,7 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
 #paper-sessions[hidden] + #new-paper-session { margin-left: auto; }
 #chat-close { margin-left: 0; }
 
-#claim-overview { padding-block: 8px; }
-.overview-meta, .overview-text { display: block; }
-.overview-meta, .source-meta { color: var(--subtle); font-size: 12px; margin-bottom: 5px; }
-.overview-text { font-size: 15px; }
+.source-meta { color: var(--subtle); font-size: 12px; margin-bottom: 5px; }
 .selection, .related-section, .page-section { margin-top: 18px; }
 .kind-pill::before { content: ""; }
 #node-summary { font-size: 17px; margin-top: 8px; }
@@ -614,8 +611,12 @@ dialog input, dialog textarea {
     display: grid;
     padding: 64px 0 0;
     gap: 0;
-    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
-    grid-template-rows: minmax(140px, 36%) minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: "chat map";
+  }
+  #graph-reader.analyzing:has(#inspector-panel:not([hidden])) {
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-areas: "chat map" "chat source";
   }
   #graph-reader.analyzing.source-wide { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
@@ -654,8 +655,8 @@ dialog input, dialog textarea {
 #node-summary { font-size: clamp(19px, 1.65vw, 26px); font-weight: 600; line-height: 1.42; }
 .source, #answer-text { font-size: 16px; line-height: 1.7; }
 .source { border: 1px solid var(--line); }
-.overview-meta, .source-meta, .canvas-caption small, .count { font-variant-numeric: tabular-nums; }
-.overview-meta, .source-meta { font-weight: 600; }
+.source-meta, .canvas-caption small, .count { font-variant-numeric: tabular-nums; }
+.source-meta { font-weight: 600; }
 .canvas-caption { border: 0; border-radius: 0; padding: 4px 6px; background: var(--canvas); }
 .canvas-caption b { font-size: 18px; letter-spacing: -.05em; }
 .live-dot { display: none; }
@@ -682,32 +683,17 @@ dialog input, dialog textarea {
   #inspector-panel .inspector-head { background: inherit; }
 }
 
-.flow-group {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(48px, 5vw, 76px) minmax(0, 1fr);
-  align-items: stretch;
-  row-gap: 8px;
-  padding: 16px 0;
-  border-bottom: 1px solid var(--line);
-}
-.overview-node {
-  grid-column: 1; min-width: 0; padding: 10px 12px; text-align: left;
-  background: var(--surface); border: 1px solid var(--line); border-radius: var(--card-radius);
-}
-.flow-target { grid-column: 3; display: grid; align-content: center; border-color: var(--control-line); }
-.flow-link {
-  grid-column: 2; align-self: center; text-align: center; font-size: 12px;
-  color: var(--ink-muted); position: relative; padding-bottom: 4px; border-bottom: 1px solid currentColor;
-}
-.flow-link::after {
-  content: ""; position: absolute; bottom: -3px; right: 1px; width: 5px; height: 5px;
-  border-top: 1px solid; border-right: 1px solid; transform: rotate(45deg);
-}
-.flow-isolated { display: grid; gap: 8px; padding-block: 16px; }
-
 .document-heading .status { font-size: 14px; }
 
 #document-chat-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 #document-chat-actions:not([hidden]) ~ #export-md { margin-left: 8px; }
 #chat-scroll { grid-row: 2; }
 #chat-composer-slot { grid-row: 3; }
+
+#flow-dialog { width: min(1200px, 94vw); border-radius: var(--card-radius); }
+#flow-dialog header { display: flex; align-items: center; justify-content: space-between; padding: 16px 24px; border-bottom: 1px solid var(--line); }
+#flow-dialog form { padding: 0; }
+#flow-content { overflow: auto; max-height: 72dvh; padding: 24px; }
+#flow-content svg { display: block; margin-inline: auto; max-width: none; }
+#flow-content .node { cursor: pointer; }
+#flow-content .node:focus-visible { outline: 2px solid var(--accent); }

@@ -1,3 +1,4 @@
+import {renderDiagram} from './diagram.js';
 import { createComposer } from './composer.js';
 import { createLibrary } from './library.js';
 import { createSessionDialog } from './session-dialog.js';
@@ -60,7 +61,6 @@ let graphVersion = '';
 let savingDraft = false;
 let selectedId = null;
 
-let overviewOrigin = null;
 let viewRequest = new AbortController();
 let detailRequest = new AbortController();
 let authRequest;
@@ -169,75 +169,38 @@ function clearDetail() {
   el('page-section').hidden = true;
 }
 
-function renderOverview(visible) {
-  const diagram = el('claim-overview');
-  el('inspector-heading').textContent = '논리 흐름';
-  if (!visible.length) {
-    diagram.textContent = graph.nodes.length ? '표시할 층을 선택하세요.' : '';
-    return;
+const flowDialog = el('flow-dialog');
+let diagramRequest = 0;
+el('diagram-open').addEventListener('click', async () => {
+  const request = ++diagramRequest;
+  const data = graph;
+  const current = () => flowDialog.open && request === diagramRequest && data === graph;
+  const content = el('flow-content');
+  content.textContent = '다이어그램을 그리는 중…';
+  flowDialog.showModal();
+  try {
+    await renderDiagram(content, data, id => {
+      flowDialog.close();
+      selectNode(id);
+      el('inspector-heading').focus();
+    }, current);
+  } catch {
+    if (current()) content.textContent = '다이어그램을 열 수 없어요. 닫은 뒤 다시 시도하세요.';
   }
-  const nodes = new Map(visible.map(node => [node.id, node]));
-  const incoming = new Map();
-  const connected = new Set();
-  for (const edge of graph.edges) {
-    if (!nodes.has(edge.from) || !nodes.has(edge.to)) continue;
-    if (!incoming.has(edge.to)) incoming.set(edge.to, []);
-    incoming.get(edge.to).push(edge);
-    connected.add(edge.from);
-    connected.add(edge.to);
-  }
-
-  function nodeButton(node) {
-    const item = button('overview-node', () => selectNode(node.id));
-    item.dataset.nodeId = node.id;
-    item.append(span('overview-meta', node.shortLabel + ' · p. ' + node.anchor.page), span('overview-text', node.text));
-    item.title = node.text;
-    return item;
-  }
-
-  const relations = {supports: '지지', contradicts: '반박', assumes: '전제', defines: '정의', cites: '인용'};
-  const groups = [];
-  for (const target of visible) {
-    const edges = incoming.get(target.id);
-    if (!edges) continue;
-    const group = document.createElement('div');
-    group.className = 'flow-group';
-    const destination = nodeButton(target);
-    destination.classList.add('flow-target');
-    destination.style.gridRow = '1 / span ' + edges.length;
-    for (const [index, edge] of edges.entries()) {
-      const source = nodeButton(nodes.get(edge.from));
-      source.style.gridRow = index + 1;
-      const link = span('flow-link', relations[edge.relation] ?? edge.relation);
-      link.style.gridRow = index + 1;
-      group.append(source, link);
-    }
-    group.append(destination);
-    groups.push(group);
-  }
-  const isolated = visible.filter(node => !connected.has(node.id));
-  if (isolated.length) {
-    const separate = document.createElement('div');
-    separate.className = 'flow-isolated';
-    separate.append(span('overview-meta', '현재 보기에 연결이 없는 노드'), ...isolated.map(nodeButton));
-    groups.push(separate);
-  }
-  diagram.replaceChildren(...groups);
-}
+});
 
 function renderGraphSelection() {
   graphView?.select(selectedId);
   el('node-tools').hidden = !graph.nodes.length;
   const inspecting = Boolean(selectedId);
-  el('claim-overview').hidden = inspecting;
+  el('inspector-panel').hidden = !inspecting;
+  el('diagram-open').disabled = !graph.nodes.length;
   el('overview-back').hidden = !inspecting;
   el('node-detail').hidden = !inspecting;
   if (inspecting) {
     const authored = graph.nodes.find(node => node.id === selectedId)?.status === 'user_created';
     el('inspector-heading').textContent = authored ? '작성한 노드' : '원문 검증';
     el('source-heading').textContent = authored ? '작성 내용 · 출처 메모' : '원문 페이지';
-  } else {
-    renderOverview(graph.nodes);
   }
 
 }
@@ -263,7 +226,6 @@ async function selectNode(id) {
   if (!node) return;
   if (pickingNode) return applyNodeTool(pickingNode, id);
   const moveFocus = document.activeElement?.matches('.map-label, .overview-node, .connection');
-  if (!selectedId || node.kind === 'claim') overviewOrigin = node.id;
   clearDetail();
   void openNodeChat(node);
   el('inspector-panel').scrollTop = 0;
@@ -317,13 +279,13 @@ function setSession(session) {
 }
 
 function resetView(id, session = null) {
+  flowDialog.close();
   el('paper-sessions').open = false;
   clearInjection();
   viewRequest.abort();
   viewRequest = new AbortController();
   documentId = id;
   graphVersion = '';
-  overviewOrigin = null;
   job = null;
   graph = emptyGraph();
   clearDetail();
@@ -392,6 +354,7 @@ async function syncDocument(doc) {
     const data = await request('/documents/' + encodeURIComponent(doc.documentId) + '/graph', { signal });
     if (!current()) return;
     graphVersion = version;
+    flowDialog.close();
     graph = {...data, nodes: numberNodes(data.nodes)};
     clearDetail();
     graphView?.setData(graph);
@@ -738,8 +701,7 @@ el('overview-back').addEventListener('click', () => {
   resetSourceWidth();
   renderGraphSelection();
   graphView?.fit();
-  const items = [...el('claim-overview').querySelectorAll('button')];
-  (items.find(item => item.dataset.nodeId === overviewOrigin) ?? items[0])?.focus({preventScroll: true});
+  el('diagram-open').focus({preventScroll: true});
 });
 
 resetView(null);
