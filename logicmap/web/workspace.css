@@ -130,7 +130,7 @@ h1, h2, h3 { font-family: "SF Pro Display", -apple-system, BlinkMacSystemFont, I
 }
 .document-header { padding: 10px var(--gutter); }
 .document-heading { display: flex; align-items: center; gap: 12px; min-height: 36px; }
-.wordmark { display: block; width: 106px; height: auto; flex: none; }
+.wordmark { display: block; width: 34px; height: auto; flex: none; }
 h1 {
   color: var(--ink); font-size: 17px; line-height: 1.24; font-weight: 600;
   letter-spacing: -.36px;
