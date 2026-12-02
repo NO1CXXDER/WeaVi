@@ -76,3 +76,18 @@
   border-radius: 7px;
   white-space: nowrap;
 }
+
+.map-claim-bubble {
+  position: absolute; inset: 0 auto auto 0; z-index: 3; pointer-events: none;
+  width: max-content; max-width: min(32ch, calc(100% - 12px)); padding: 8px 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+  font-size: 14px; line-height: 1.45; overflow-wrap: anywhere;
+}
+.map-claim-bubble::after {
+  content: ""; position: absolute; left: var(--tip); width: 8px; height: 8px;
+  bottom: -5px; background: var(--surface); border: solid var(--line);
+  border-width: 0 1px 1px 0; transform: translateX(-50%) rotate(45deg);
+}
+.map-claim-bubble[data-side="below"]::after {
+  top: -5px; bottom: auto; transform: translateX(-50%) rotate(225deg);
+}

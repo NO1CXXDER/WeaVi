@@ -39,7 +39,27 @@ export function createGraph(container, onSelect, kindNames, onBackground) {
     tag.hidden = true;
     return tag;
   });
-  container.replaceChildren(guides, stage, ...tags, labels);
+  const bubble = document.createElement("div");
+  bubble.className = "map-claim-bubble";
+  bubble.id = container.id + "-claim-description";
+  bubble.setAttribute("role", "tooltip");
+  bubble.hidden = true;
+  let described = null;
+  function describeClaim(node) {
+    buttons.get(described)?.removeAttribute("aria-describedby");
+    described = node?.kind === "claim" ? node.id : null;
+    bubble.textContent = described ? node.text : "";
+    bubble.hidden = !described;
+    if (described) buttons.get(described)?.setAttribute("aria-describedby", bubble.id);
+    repaint();
+  }
+  container.addEventListener("keydown", event => {
+    if (event.key === "Escape" && described) {
+      event.stopPropagation();
+      describeClaim(null);
+    }
+  });
+  container.replaceChildren(guides, stage, ...tags, labels, bubble);
 
   let graph;
   let nodes = [], links = [];
@@ -231,7 +251,20 @@ export function createGraph(container, onSelect, kindNames, onBackground) {
       button.style.transform = `translate(${Math.round(box.x)}px, ${Math.round(box.y)}px)`;
       button.style.width = `${w}px`;
       boxes.push(box);
+      if (node.id === described) {
+        bubble.hidden = false;
+        const w = bubble.offsetWidth, h = bubble.offsetHeight;
+        const anchor = box.x + box.w / 2;
+        const x = clamp(anchor - w / 2, 5, width - w - 5);
+        const below = box.y < h + 12;
+        const y = clamp(below ? box.y + box.h + 8 : box.y - h - 8, 4, height - h - 4);
+        bubble.dataset.side = below ? "below" : "above";
+        bubble.style.setProperty("--tip", clamp(anchor - x, 10, w - 10) + "px");
+        bubble.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+        boxes.push({x, y, w, h});
+      }
     }
+    bubble.hidden = !placed.has(buttons.get(described));
     // Only remove labels that dropped out of view; a repaint must preserve keyboard focus.
     for (const button of buttons.values()) button.hidden = !placed.has(button);
   }
@@ -376,6 +409,7 @@ export function createGraph(container, onSelect, kindNames, onBackground) {
     setData(data) {
       if (!graph) return;
       graph.camera().clearViewOffset();
+      describeClaim(null);
       selected = null;
       focus = null;
       neighbors.clear();
@@ -415,8 +449,10 @@ export function createGraph(container, onSelect, kindNames, onBackground) {
       graph.graphData({nodes, links});
       updateVisibility();
     },
+    showClaim(id) { describeClaim(nodes.find(node => node.id === id)); },
     select(id) {
       if (selected === id) return;
+      if (described) describeClaim(null);
       buttons.get(selected)?.setAttribute("aria-pressed", "false");
       selected = id;
       buttons.get(id)?.setAttribute("aria-pressed", "true");

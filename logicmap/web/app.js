@@ -714,6 +714,7 @@ import('./graph.js').then(({ createGraph }) => {
     resetSourceWidth();
     highlightedId = id;
     renderGraphSelection();
+    graphView.showClaim(id);
   }, kinds, () => {
     cancelPicking();
     paperChat();
