@@ -128,7 +128,7 @@ h1, h2, h3 { font-family: "SF Pro Display", -apple-system, BlinkMacSystemFont, I
 }
 .document-header { padding: 10px var(--gutter); }
 .document-heading { display: flex; align-items: center; gap: 12px; min-height: 36px; }
-.wordmark { display: block; width: 64px; height: auto; flex: none; }
+.wordmark { display: block; width: 106px; height: auto; flex: none; }
 h1 {
   color: var(--ink); font-size: 17px; line-height: 1.24; font-weight: 600;
   letter-spacing: -.36px;
@@ -431,7 +431,7 @@ dialog {
 }
 dialog::backdrop { background: rgb(0 0 0 / 26%); }
 dialog form { padding: 24px; }
-.auth-logo { display: block; width: 80px; height: auto; margin-bottom: 10px; }
+.auth-logo { display: block; width: 152px; height: auto; margin-bottom: 10px; }
 #auth-help { margin: 8px 0 16px; color: var(--ink-muted); font-size: 14px; }
 dialog label, dialog small { display: block; }
 dialog label { font-size: 13px; margin: 8px 0 4px; }

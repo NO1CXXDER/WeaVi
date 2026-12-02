@@ -43,7 +43,7 @@ def _filename(title: str, suffix: str) -> str:
         "_" if ch in '<>:"|?*' or unicodedata.category(ch).startswith("C") else ch for ch in name
     )
     # Leave room for the extension on filesystems with a 255-byte component limit.
-    stem = name.encode("utf-8")[:240].decode("utf-8", errors="ignore").strip(" .") or "LogicMap"
+    stem = name.encode("utf-8")[:240].decode("utf-8", errors="ignore").strip(" .") or "WeaVi"
     return stem + ".md"
 
 
