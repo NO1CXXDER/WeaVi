@@ -111,42 +111,7 @@
 
             </section>
 
-            <aside id="inspector-panel" class="inspector" aria-labelledby="inspector-heading" hidden>
-              <header class="inspector-head">
-                <h2 id="inspector-heading" tabindex="-1">논리 흐름</h2>
-                <button id="overview-back" type="button" class="quiet" hidden>지도로 돌아가기</button>
-                <button hidden id="inspector-close" class="quiet" type="button" aria-label="패널 닫기" title="패널 닫기">×</button>
-              </header>
-              <div id="node-detail" hidden>
-                <div class="selection">
-                  <span id="node-kind" class="kind-pill"></span>
-                  <span id="inspector-title" class="sr-only"
-                    >노드를 선택하세요</span
-                  >
-                  <button id="draft-edit" class="quiet" hidden>수정</button><p id="node-summary">지도나 목록에서 노드를 선택하세요.</p>
-                </div>
-                <div id="page-section" class="page-section">
-                  <div class="source-header">
-                    <h3 id="source-heading">원문 페이지</h3>
-                    <button id="source-expand" type="button" class="quiet" aria-controls="source" aria-expanded="false" disabled>원문 넓게 보기</button>
-                  </div>
-                  <p id="source-meta" class="source-meta"></p>
-                  <div
-                    id="source"
-                    class="source"
-                    tabindex="0"
-                    aria-label="강조 표시된 페이지 원문"
-                  ></div>
-                </div>
-                <div id="related-section" class="related-section">
-                  <div class="section-heading">
-                    <h3 id="connections-heading">연결된 노드</h3>
-                    <span id="connections-count" class="count">0</span>
-                  </div>
-                  <div id="connections" class="connections"></div>
-                </div>
-              </div>
-            </aside>
+
 
             <aside id="chat-panel" class="inspector" aria-labelledby="chat-heading" hidden>
               <header class="inspector-head">
@@ -260,6 +225,41 @@
     <dialog id="flow-dialog" aria-labelledby="flow-title">
       <header><h2 id="flow-title">논리 흐름</h2><form method="dialog"><button class="quiet">닫기</button></form></header>
       <div id="flow-content" tabindex="0" aria-label="논리 흐름 다이어그램"></div>
+    </dialog>
+    <dialog id="inspector-panel" aria-labelledby="inspector-heading" hidden>
+      <header class="inspector-head">
+        <h2 id="inspector-heading" tabindex="-1">논리 흐름</h2>
+        <button id="overview-back" type="button" class="quiet" hidden>닫기</button>
+      </header>
+      <div id="node-detail" hidden>
+        <div class="selection">
+          <span id="node-kind" class="kind-pill"></span>
+          <span id="inspector-title" class="sr-only"
+            >노드를 선택하세요</span
+          >
+          <button id="draft-edit" class="quiet" hidden>수정</button><p id="node-summary">지도나 목록에서 노드를 선택하세요.</p>
+        </div>
+        <div id="page-section" class="page-section">
+          <div class="source-header">
+            <h3 id="source-heading">원문 페이지</h3>
+            <button id="source-expand" type="button" class="quiet" aria-controls="source" aria-expanded="false" disabled>원문 넓게 보기</button>
+          </div>
+          <p id="source-meta" class="source-meta"></p>
+          <div
+            id="source"
+            class="source"
+            tabindex="0"
+            aria-label="강조 표시된 페이지 원문"
+          ></div>
+        </div>
+        <div id="related-section" class="related-section">
+          <div class="section-heading">
+            <h3 id="connections-heading">연결된 노드</h3>
+            <span id="connections-count" class="count">0</span>
+          </div>
+          <div id="connections" class="connections"></div>
+        </div>
+      </div>
     </dialog>
   </body>
 </html>

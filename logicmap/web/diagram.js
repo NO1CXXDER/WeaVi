@@ -28,11 +28,19 @@ export async function renderDiagram(container, graph, select, current) {
   graph.nodes.forEach((node, i) => {
     const id = 'n' + i;
     ids.set(node.id, id);
-    // Keep document text out of Mermaid syntax. The full passage is available on selection.
-    const text = node.text.replace(/\s+/g, ' ').trim();
-    const preview = Array.from(text).slice(0, 38).join('').replace(/[^\p{L}\p{N} .,·%–-]/gu, c => '#' + c.codePointAt(0) + ';');
-    lines.push(id + '("' + node.shortLabel + ' · p. ' + Number(node.anchor.page) + '<br/>' + preview +
-      (Array.from(text).length > 38 ? '…' : '') + '")' + (node.kind === 'claim' ? ':::claim' : ''));
+    const words = node.text.trim().split(/\s+/u);
+    const rows = [''];
+    for (const word of words) {
+      const chunks = word.match(/.{1,30}/gu) ?? [];
+      for (const chunk of chunks) {
+        const last = rows.length - 1;
+        if (rows[last] && rows[last].length + chunk.length + 1 > 30) rows.push(chunk);
+        else rows[last] += (rows[last] ? ' ' : '') + chunk;
+      }
+    }
+    const label = rows.map(row => row.replace(/[^\p{L}\p{N} .,·%–-]/gu, c => '#' + c.codePointAt(0) + ';')).join('<br/>');
+    lines.push(id + '("' + node.shortLabel + ' · p. ' + Number(node.anchor.page) + '<br/>' + label +
+      '")' + (node.kind === 'claim' ? ':::claim' : ''));
   });
   for (const edge of graph.edges) {
     if (ids.has(edge.from) && ids.has(edge.to))
@@ -48,7 +56,7 @@ export async function renderDiagram(container, graph, select, current) {
     group.setAttribute('role', 'button');
     group.setAttribute('tabindex', '0');
     group.setAttribute('aria-label', node.shortLabel + ' · ' + node.text);
-    group.addEventListener('click', () => select(node.id));
+    group.addEventListener('click', () => { group.focus({preventScroll: true}); select(node.id); });
     group.addEventListener('keydown', event => {
       if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select(node.id); }
     });

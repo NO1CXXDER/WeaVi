@@ -175,7 +175,6 @@ el('diagram-open').addEventListener('click', async () => {
   flowDialog.showModal();
   try {
     await renderDiagram(content, data, id => {
-      flowDialog.close();
       selectNode(id);
       el('inspector-heading').focus();
     }, current);
@@ -188,7 +187,10 @@ function renderGraphSelection() {
   graphView?.select(highlightedId);
   el('map-orbit').parentElement.hidden = !graph.nodes.length;
   const inspecting = Boolean(selectedId);
-  el('inspector-panel').hidden = !inspecting;
+  const verification = el('inspector-panel');
+  verification.hidden = !inspecting;
+  if (inspecting && !verification.open) verification.showModal();
+  if (!inspecting && verification.open) verification.close();
   el('diagram-open').disabled = !graph.nodes.length;
   el('overview-back').hidden = !inspecting;
   el('node-detail').hidden = !inspecting;
@@ -221,7 +223,6 @@ async function selectNode(id) {
   if (!node) return;
   const moveFocus = document.activeElement?.matches('.map-label, .overview-node, .connection');
   clearDetail();
-  void openNodeChat(node);
   el('inspector-panel').scrollTop = 0;
   selectedId = highlightedId = id;
   el('inspector-title').textContent = '선택한 노드';
@@ -290,7 +291,7 @@ function resetView(id, session = null) {
   loadedNoteId = null;
   const analyzing = Boolean(selected && !isNote);
   el('graph-reader').classList.toggle('analyzing', analyzing);
-  el('inspector-panel').hidden = el('chat-panel').hidden = !analyzing;
+  el('chat-panel').hidden = !analyzing;
   el('document-chat-actions').hidden = !analyzing;
   setSession(session);
   composer.openDocument(selected, session);
@@ -611,7 +612,7 @@ el('retry').addEventListener('click', async () => {
 });
 
 function resetSourceWidth() {
-  el('graph-reader').classList.remove('source-wide');
+  el('inspector-panel').classList.remove('source-wide');
   el('source-expand').setAttribute('aria-expanded', 'false');
   el('source-expand').textContent = '원문 넓게 보기';
 }
@@ -622,13 +623,15 @@ function paperChat() {
 }
 
 
-el('overview-back').addEventListener('click', () => {
-  paperChat();
+function closeVerification() {
   clearDetail();
   resetSourceWidth();
   renderGraphSelection();
-  graphView?.fit();
-  el('diagram-open').focus({preventScroll: true});
+}
+el('overview-back').addEventListener('click', closeVerification);
+el('inspector-panel').addEventListener('cancel', event => {
+  event.preventDefault();
+  closeVerification();
 });
 
 resetView(null);
@@ -688,7 +691,7 @@ sidebarMedia.addEventListener('change', () => setSidebarFolded(true));
 setSidebarFolded(true);
 
 el('source-expand').addEventListener('click', () => {
-  const expanded = el('graph-reader').classList.toggle('source-wide');
+  const expanded = el('inspector-panel').classList.toggle('source-wide');
   const toggle = el('source-expand');
   toggle.setAttribute('aria-expanded', String(expanded));
   toggle.textContent = expanded ? '기본 크기로' : '원문 넓게 보기';

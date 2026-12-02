@@ -637,3 +637,11 @@ dialog input, dialog textarea {
 .paper-toggle { flex: none; width: 24px; height: 34px; padding: 0; color: var(--ink-muted); }
 .paper-toggle::after { content: ""; display: inline-block; width: 7px; height: 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
 .paper-toggle[aria-expanded="true"]::after { transform: rotate(45deg); }
+
+#inspector-panel {
+  width: min(840px, 92vw); max-height: 86dvh; margin: auto; padding: 0 28px 24px;
+  overflow: auto; border: 1px solid var(--line); border-radius: var(--card-radius);
+}
+#inspector-panel::backdrop { background: var(--pearl); opacity: 1; backdrop-filter: none; }
+#inspector-panel .inspector-head { justify-content: space-between; background: var(--surface); }
+#inspector-panel.source-wide { width: min(1120px, 94vw); }
