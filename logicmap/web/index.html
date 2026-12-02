@@ -65,68 +65,6 @@
           </div>
           <div id="documents" class="document-list" aria-label="내 문서"></div>
         </details>
-        <details class="library-group map-settings">
-          <summary>지도 설정</summary>
-            <div class="map-actions" aria-label="지도 배율">
-              <button
-                type="button"
-                id="zoom-out"
-                aria-label="축소"
-                title="축소"
-              >
-                −
-              </button>
-              <button
-                type="button"
-                id="zoom-in"
-                aria-label="확대"
-                title="확대"
-              >
-                +
-              </button>
-              <button
-                type="button"
-                id="fit"
-                title="전체 지도 보기"
-                aria-label="전체 지도 보기"
-              >
-                <span class="fit-icon" aria-hidden="true"></span>
-              </button>
-            </div>
-          <div class="map-footer">
-            <fieldset id="layers">
-              <legend class="sr-only">지도에 표시할 층</legend>
-              <label>
-                <input type="checkbox" checked value="1" />
-                <i class="layer-dot claim" aria-hidden="true"></i>
-                <span><strong>위층 · 주장</strong><small>논문이 제시하는 결론</small></span>
-              </label>
-              <label>
-                <input type="checkbox" checked value="2" />
-                <i class="layer-dot assumption" aria-hidden="true"></i>
-                <span><strong>가운데층 · 가정·정의</strong><small>결론이 전제하는 조건과 용어의 뜻</small></span>
-              </label>
-              <label>
-                <input type="checkbox" checked value="3" />
-                <i class="layer-dot evidence" aria-hidden="true"></i>
-                <span><strong>아래층 · 근거·방법·한계</strong><small>결론을 뒷받침하는 자료, 연구 방법과 한계</small></span>
-              </label>
-            </fieldset>
-            <label class="switch-label"><input type="checkbox" id="map-orbit" /><span class="switch" aria-hidden="true"></span>자동 회전</label>
-            <label class="switch-label"
-              ><input type="checkbox" id="focus" /><span
-                class="switch"
-                aria-hidden="true"
-              ></span
-              >연결만 보기</label
-            >
-          </div>
-          <p class="gesture-hint map-meta">번호를 눌러 내용과 원문 보기 · 드래그로 회전 · 스크롤 또는 두 손가락으로 확대</p>
-        </details>
-        <details id="node-library" class="library-group list-section" open>
-          <summary>노드 목록 <span id="nodes-count" class="count">0</span></summary>
-          <div id="node-list" class="node-list" aria-label="지도 노드"></div>
-        </details>
       </aside>
 
       <section class="document-workspace" aria-label="선택한 문서">
@@ -168,6 +106,7 @@
                 <div class="canvas-caption">
                   <span class="live-dot" aria-hidden="true"></span
                   ><b>3D 논리 지도</b><small id="graph-stats"></small>
+                  <label class="switch-label"><input type="checkbox" id="map-orbit" /><span class="switch" aria-hidden="true"></span>자동 회전</label>
                 </div>
                 <div id="start-actions" hidden><h2>논문 분석</h2><button class="quiet" hidden id="first-draft">논문 작성하기</button><button class="primary" id="first-upload">논문 업로드</button></div>
                 <p id="graph-message" class="graph-message" role="status"></p>

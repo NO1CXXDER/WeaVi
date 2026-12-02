@@ -181,11 +181,11 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
   display: inline-flex; align-items: center; gap: 9px; min-height: 32px;
   padding: 0 4px; background: transparent; color: inherit; font: inherit; font-size: 15px;
 }
-#projects-toggle::after {
+#projects-toggle::after, .document-library > summary::after {
   content: ""; width: 7px; height: 7px; border: solid currentColor;
   border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg);
 }
-#projects-toggle[aria-expanded="true"]::after { transform: translateY(-2px) rotate(45deg); }
+#projects-toggle[aria-expanded="true"]::after, .document-library[open] > summary::after { transform: translateY(-2px) rotate(45deg); }
 
 .library-action {
   display: grid; place-items: center; width: 30px; height: 30px; flex: none;
@@ -225,7 +225,10 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
   border-radius: 3px; padding: 5px 8px;
 }
 #document-sort { font-size: 12px; font-weight: 700; border-radius: var(--control-radius); }
-#library > details.library-group > summary { font-size: 15px; font-weight: 800; color: var(--ink); }
+.document-library > summary { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 8px; list-style: none; font-size: 15px; }
+.document-library > summary::-webkit-details-marker { display: none; }
+.canvas-caption .switch-label { pointer-events: auto; }
+.canvas-area:has(#node-tools[hidden]) .switch-label { display: none; }
 #project-destination, #session-document { width: 100%; }
 #session-upload { margin-right: auto; }
 .project-sessions { margin: 0 0 4px 14px; padding-left: 6px; border-left: 1px solid var(--line); }

@@ -225,21 +225,8 @@ function renderOverview(visible) {
   diagram.replaceChildren(...groups);
 }
 
-function applyFilters() {
-  const levels = [...el('layers').querySelectorAll('input:checked')].map(input => Number(input.value));
-  const focus = el('focus').checked && selectedId ? selectedId : null;
-  graphView?.setLayers(levels);
-  graphView?.setFocus(focus);
+function renderGraphSelection() {
   graphView?.select(selectedId);
-  const neighborhood = new Set([focus]);
-  if (focus) {
-    for (const edge of graph.edges) {
-      if (edge.from === focus) neighborhood.add(edge.to);
-      if (edge.to === focus) neighborhood.add(edge.from);
-    }
-  }
-  const visible = graph.nodes.filter(node =>
-    levels.includes(node.level) && (!focus || neighborhood.has(node.id)));
   el('node-tools').hidden = !graph.nodes.length;
   const inspecting = Boolean(selectedId);
   el('claim-overview').hidden = inspecting;
@@ -250,24 +237,9 @@ function applyFilters() {
     el('inspector-heading').textContent = authored ? '작성한 노드' : '원문 검증';
     el('source-heading').textContent = authored ? '작성 내용 · 출처 메모' : '원문 페이지';
   } else {
-    renderOverview(visible);
+    renderOverview(graph.nodes);
   }
-  el('nodes-count').textContent = visible.length;
-  const previous = document.activeElement;
-  const items = visible.map(node => {
-    const item = button('node-option', () => selectNode(node.id));
-    item.dataset.kind = node.kind;
-    item.dataset.nodeId = node.id;
-    if (node.id === selectedId) item.setAttribute('aria-current', 'true');
-    item.append(span('kind-dot', ''), span('node-label', node.shortLabel + ' · ' + node.text));
-    return item;
-  });
-  el('node-list').replaceChildren(...items);
-  if (previous?.classList.contains('node-option')) {
-    items.find(item => item.dataset.nodeId === previous.dataset.nodeId)?.focus({ preventScroll: true });
-  }
-  el('focus').disabled = !selectedId;
-  for (const id of ['zoom-in', 'zoom-out', 'fit']) el(id).disabled = !visible.length || !graphView?.available;
+
 }
 
 function highlight(text, anchor) {
@@ -296,8 +268,6 @@ async function selectNode(id) {
   void openNodeChat(node);
   el('inspector-panel').scrollTop = 0;
   selectedId = id;
-  const input = el('layers').querySelector('input[value="' + node.level + '"]');
-  if (input) input.checked = true;
   el('inspector-title').textContent = '선택한 노드';
   message('node-kind', node.shortLabel);
   el('node-kind').dataset.kind = node.kind;
@@ -306,7 +276,7 @@ async function selectNode(id) {
   const source = el('page-section');
   if (node.kind === 'claim') source.before(related);
   else source.after(related);
-  applyFilters();
+  renderGraphSelection();
   if (moveFocus) el('inspector-heading').focus({preventScroll: true});
   const signal = detailRequest.signal;
   try {
@@ -358,8 +328,6 @@ function resetView(id, session = null) {
   graph = emptyGraph();
   clearDetail();
   graphView?.setData(graph);
-  el('focus').checked = false;
-  el('layers').querySelectorAll('input').forEach(input => { input.checked = true; });
   const selected = documents.find(doc => doc.documentId === id);
   el('draft-add').hidden = selected?.draftRevision == null;
   el('draft-edit').hidden = selected?.draftRevision == null;
@@ -377,7 +345,6 @@ function resetView(id, session = null) {
   el('note-reader').hidden = !isNote;
   el('graph-reader').hidden = isNote;
   el('start-actions').hidden = Boolean(selected);
-  el('node-library').hidden = isNote;
   el('export-md').hidden = !selected;
   el('export-md').disabled = false;
   message('export-error', '');
@@ -387,7 +354,7 @@ function resetView(id, session = null) {
   el('graph-stats').textContent = '';
   message('graph-message', id ? '문서를 불러오는 중…' : '');
   renderDocuments();
-  applyFilters();
+  renderGraphSelection();
 }
 
 async function syncDocument(doc) {
@@ -430,7 +397,7 @@ async function syncDocument(doc) {
     graphView?.setData(graph);
     el('graph-stats').textContent = '노드 ' + graph.nodes.length + ' · 관계 ' + graph.edges.length;
     message('graph-message', graph.nodes.length ? '' : doc.draftRevision != null ? '첫 주장을 추가해 논문 작성을 시작하세요.' : '표시할 노드가 없습니다.');
-    applyFilters();
+    renderGraphSelection();
   } catch (error) {
     if (current()) message('job-error', displayError(error));
   }
@@ -446,7 +413,7 @@ function openDocument(doc, session = null) {
     if (!el('chat-panel').hasAttribute('data-loading')) composer.openDocument(doc, nodeSession ?? session);
     if (changed) {
       clearDetail();
-      applyFilters();
+      renderGraphSelection();
       el('chat-scroll').scrollTop = 0;
     }
     renderDocuments();
@@ -462,7 +429,7 @@ function openSession(session) {
   }
   clearInjection();
   clearDetail();
-  applyFilters();
+  renderGraphSelection();
   const paper = documents.find(d => d.documentId === session.documentId);
   if (!paper) return;
   const opened = openDocument(paper, session);
@@ -768,28 +735,12 @@ function paperChat() {
 el('overview-back').addEventListener('click', () => {
   paperChat();
   clearDetail();
-  el('focus').checked = false;
   resetSourceWidth();
-  applyFilters();
+  renderGraphSelection();
   graphView?.fit();
   const items = [...el('claim-overview').querySelectorAll('button')];
   (items.find(item => item.dataset.nodeId === overviewOrigin) ?? items[0])?.focus({preventScroll: true});
 });
-
-el('layers').addEventListener('change', event => {
-  const selected = graph.nodes.find(node => node.id === selectedId);
-  if (selected && !event.target.checked && selected.level === Number(event.target.value)) {
-    paperChat();
-    clearDetail();
-    el('focus').checked = false;
-    resetSourceWidth();
-  }
-  applyFilters();
-});
-el('focus').addEventListener('change', applyFilters);
-el('zoom-in').addEventListener('click', () => graphView?.zoom(1.25));
-el('zoom-out').addEventListener('click', () => graphView?.zoom(0.8));
-el('fit').addEventListener('click', () => graphView?.fit());
 
 resetView(null);
 import('./graph.js').then(({ createGraph }) => {
@@ -797,13 +748,12 @@ import('./graph.js').then(({ createGraph }) => {
     cancelPicking();
     paperChat();
     clearDetail();
-    el('focus').checked = false;
-    applyFilters();
+    renderGraphSelection();
   });
   graphView.setData(graph);
-  applyFilters();
+  renderGraphSelection();
 }).catch(() => {
-  el('graph').textContent = '3D 화면을 열 수 없습니다. 노드 목록에서 원문을 확인하세요.';
+  el('graph').textContent = '3D 화면을 열 수 없습니다. 논리 흐름에서 원문을 확인하세요.';
 });
 
 try { token = sessionStorage.getItem(sessionKey) ?? ''; } catch { /* Optional tab storage. */ }
@@ -833,7 +783,7 @@ sidebarToggle.addEventListener('click', () => {
 });
 el('drawer-shade').addEventListener('click', closeLibrary);
 el('library').addEventListener('click', event => {
-  if (event.target.closest('.document, .node-option, .session-option, .menu-tools button')) closeLibrary();
+  if (event.target.closest('.document, .session-option, .menu-tools button')) closeLibrary();
 });
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;

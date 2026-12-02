@@ -55,7 +55,7 @@ export function createGraph(container, onSelect, kindNames, onBackground) {
     const message = document.createElement("p");
     message.className = "map-fallback";
     message.setAttribute("role", "status");
-    message.textContent = "이 브라우저에서는 3D 지도를 표시할 수 없어요. 노드 목록에서 원문을 확인하세요.";
+    message.textContent = "이 브라우저에서는 3D 지도를 표시할 수 없어요. 논리 흐름에서 원문을 확인하세요.";
     container.replaceChildren(message);
   }
 
