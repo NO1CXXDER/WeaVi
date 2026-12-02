@@ -39,11 +39,7 @@ export function createGraph(container, onSelect, kindNames, onBackground) {
     tag.hidden = true;
     return tag;
   });
-  const breath = document.createElement("span");
-  breath.className = "node-breath";
-  breath.hidden = true;
-  breath.setAttribute("aria-hidden", "true");
-  container.replaceChildren(guides, stage, breath, ...tags, labels);
+  container.replaceChildren(guides, stage, ...tags, labels);
 
   let graph;
   let nodes = [], links = [];
@@ -106,11 +102,38 @@ export function createGraph(container, onSelect, kindNames, onBackground) {
     return graph.graph2ScreenCoords(node.x, node.y, node.z);
   }
 
-  function paint() {
+  // Orbit around the current controls target, so manual pan and zoom remain the baseline.
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  let interacting = false, resumeAfter = 0, lastFrame = 0, phase = 0;
+  function glide(now) {
+    const dt = lastFrame ? Math.min(now - lastFrame, 64) / 1000 : 0;
+    lastFrame = now;
+    if (!dt || interacting || now < resumeAfter) return;
+    const next = phase + dt * Math.PI / 8;
+    const yaw = .24 * (Math.sin(next) - Math.sin(phase));
+    const pitch = .075 * (Math.sin(next * 2) - Math.sin(phase * 2));
+    phase = next;
+    const camera = graph.camera();
+    const target = graph.controls().target;
+    const right = camera.position.clone().setFromMatrixColumn(camera.matrixWorld, 0);
+    const up = camera.position.clone().setFromMatrixColumn(camera.matrixWorld, 1);
+    camera.position.sub(target).applyAxisAngle(up, yaw).applyAxisAngle(right, pitch).add(target);
+    camera.up.applyAxisAngle(up, yaw).applyAxisAngle(right, pitch);
+    camera.lookAt(target);
+    camera.updateMatrixWorld();
+  }
+  motion.addEventListener("change", repaint);
+  document.addEventListener("visibilitychange", () => { lastFrame = 0; repaint(); });
+
+  function paint(now) {
     frame = 0;
     if (!graph) return;
     const width = container.clientWidth, height = container.clientHeight;
     const shown = nodes.filter(node => visible(node) && Number.isFinite(node.x));
+    if (shown.length && width && height && !motion.matches && !document.hidden) {
+      glide(now);
+      repaint();
+    } else lastFrame = 0;
     pen.clearRect(0, 0, width, height);
 
     const tagBoxes = [];
@@ -176,16 +199,9 @@ export function createGraph(container, onSelect, kindNames, onBackground) {
       return node.kind === "claim" ? 1 : 0;
     }
     const ranked = shown.sort((a, b) => priority(b) - priority(a) || b.degree - a.degree);
-    breath.hidden = true;
     for (const node of ranked) {
       const p = project(node);
       if (p.x < 0 || p.x > width || p.y < 0 || p.y > height) continue;
-      if (breath.hidden) {
-        breath.style.left = p.x + "px";
-        breath.style.top = p.y + "px";
-        breath.toggleAttribute("data-selected", node.id === selected);
-        breath.hidden = false;
-      }
       const button = buttons.get(node.id);
       const w = Math.min(width - 8, node.labelWidth);
       const h = 26;
@@ -216,6 +232,7 @@ export function createGraph(container, onSelect, kindNames, onBackground) {
     const shown = nodes.filter(n => visible(n) && Number.isFinite(n.x));
     if (!shown.length) return;
     const camera = graph.camera();
+    resumeAfter = performance.now() + duration;
     camera.clearViewOffset();
     camera.updateMatrixWorld();
     const right = camera.position.clone().setFromMatrixColumn(camera.matrixWorld, 0);
@@ -273,7 +290,8 @@ export function createGraph(container, onSelect, kindNames, onBackground) {
     graph.cameraPosition({x: 85, y: -360, z: 145}, {x: 0, y: 0, z: 0});
     graph.controls().update();
     graph.controls().addEventListener("change", repaint);
-    graph.controls().addEventListener("start", () => { fitOnTick = fitOnSettle = false; });
+    graph.controls().addEventListener("start", () => { interacting = true; fitOnTick = fitOnSettle = false; });
+    graph.controls().addEventListener("end", () => { interacting = false; resumeAfter = performance.now() + 350; });
     for (const light of graph.lights()) {
       if (light.isAmbientLight) light.intensity = 1.0;
       if (light.isDirectionalLight) {
@@ -402,6 +420,7 @@ export function createGraph(container, onSelect, kindNames, onBackground) {
       fitOnTick = fitOnSettle = false;
       const target = graph.controls().target;
       const position = graph.camera().position.clone().sub(target).divideScalar(factor).add(target);
+      resumeAfter = performance.now() + 180;
       graph.cameraPosition(position, target, reducedMotion() ? 0 : 160);
       repaint();
     },
