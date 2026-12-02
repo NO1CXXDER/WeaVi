@@ -76,3 +76,15 @@
   border-radius: 7px;
   white-space: nowrap;
 }
+
+@keyframes map-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.012); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .canvas-area:not(:hover):not(:focus-within):not(:has(#node-tools [aria-pressed="true"]))
+    .logicmap-graph:has(.map-label:not([hidden])):not(:has(.map-label[aria-pressed="true"])) {
+    animation: map-breathe 8s ease-in-out infinite;
+  }
+}
