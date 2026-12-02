@@ -205,7 +205,9 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
   content: ""; position: absolute; width: 6px; height: 2px; top: -4px; left: -1px;
   border: 1px solid currentColor; border-bottom: none; border-radius: 2px 2px 0 0;
 }
-.library-sort { display: flex; justify-content: flex-end; margin-bottom: 4px; }
+.document-library { position: relative; }
+.document-library[open] > summary { width: fit-content; max-width: calc(100% - 90px); }
+.library-sort { position: absolute; top: 0; right: 0; height: 36px; display: flex; align-items: center; }
 #document-sort, #project-destination, #session-document {
   font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--control-line);
   border-radius: 3px; padding: 5px 8px;
