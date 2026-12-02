@@ -250,7 +250,6 @@ function applyFilters() {
     const authored = graph.nodes.find(node => node.id === selectedId)?.status === 'user_created';
     el('inspector-heading').textContent = authored ? '작성한 노드' : '원문 검증';
     el('source-heading').textContent = authored ? '작성 내용 · 출처 메모' : '원문 페이지';
-    el('overview-back').textContent = '흐름도로';
   } else {
     renderOverview(visible);
   }
