@@ -27,7 +27,6 @@
       }
     </script>
     <nav class="rail" aria-label="작업공간 도구">
-      <img class="rail-logo" src="/assets/weavi-icon.png" width="64" height="64" alt="WeaVi" />
       <button id="sidebar-toggle" class="rail-button" type="button" aria-controls="library" aria-expanded="false" aria-label="사이드바 펼치기" title="사이드바 펼치기">
         <span class="panel-icon" aria-hidden="true"></span>
       </button>
@@ -133,8 +132,6 @@
       <section class="document-workspace" aria-label="선택한 문서">
         <header class="document-header">
           <div class="document-heading">
-            <img class="wordmark" src="/assets/weavi-icon.png" width="64" height="64" alt="WeaVi" />
-            <span class="header-divider" aria-hidden="true">/</span>
             <h1 id="doc-title">문서를 선택하세요</h1>
             <span id="status" class="status"></span>
 
@@ -145,6 +142,13 @@
             <button id="retry" class="quiet" type="button" hidden>
               다시 시도
             </button>
+          </div>
+          <div id="document-chat-actions" hidden>
+            <details id="paper-sessions" hidden>
+              <summary>대화 목록</summary>
+              <div id="paper-session-list"></div>
+            </details>
+            <button id="new-paper-session" type="button" class="quiet">새 대화</button>
           </div>
           <button id="export-md" type="button" aria-label="MD 내보내기" title="MD 내보내기" hidden>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -223,11 +227,7 @@
             <aside id="chat-panel" class="inspector" aria-labelledby="chat-heading" hidden>
               <header class="inspector-head">
                 <h2 id="chat-heading" tabindex="-1">대화</h2>
-                <details id="paper-sessions" hidden>
-                  <summary>대화 목록</summary>
-                  <div id="paper-session-list"></div>
-                </details>
-                <button id="new-paper-session" type="button" class="quiet">새 대화</button>
+
                 <button hidden id="chat-close" class="quiet" type="button" aria-label="대화 패널 닫기" title="대화 패널 닫기">×</button>
               </header>
               <div id="chat-scroll" tabindex="0" role="region" aria-label="논문 대화 내역">

@@ -137,6 +137,7 @@ export function createComposer({request, upload, requireLogin, displayError, onQ
     nodeLabel = activeSession?.nodeLabel ?? null;
     el('chat-panel').toggleAttribute('data-node-session', Boolean(nodeLabel));
     el('chat-heading').textContent = activeSession?.title ?? '대화';
+    el('chat-heading').parentElement.hidden = !activeSession?.title || activeSession.title === doc?.title;
     el('chat-heading').title = activeSession?.title ?? '';
     el('chat-empty').textContent = activeSession ? '이 대화의 첫 질문을 입력하세요.' : '아직 이 논문에 대한 질문이 없어요.';
     if (documentId === nextDocument && sessionId === nextSession) return;

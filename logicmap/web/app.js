@@ -368,6 +368,7 @@ function resetView(id, session = null) {
   const analyzing = Boolean(selected && !isNote);
   el('graph-reader').classList.toggle('analyzing', analyzing);
   el('inspector-panel').hidden = el('chat-panel').hidden = !analyzing;
+  el('document-chat-actions').hidden = !analyzing;
   setSession(session);
   composer.openDocument(selected, session);
   resetSourceWidth();
@@ -943,6 +944,7 @@ async function openNodeChat(node) {
   const doc = documents.find(d => d.documentId === documentId);
   el('chat-panel').setAttribute('data-loading', '');
   el('composer').inert = true;
+  el('chat-heading').parentElement.hidden = false;
   el('chat-heading').textContent = node.shortLabel + ' 대화 여는 중…';
   try {
     const session = await request('/nodes/' + encodeURIComponent(id) + '/session', {
