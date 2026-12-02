@@ -325,7 +325,8 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
   width: min(280px, 54vw); max-height: 40vh; overflow: auto;
   padding: 6px; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--surface);
 }
-#new-paper-session { flex: none; }
+#new-paper-session { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border-radius: var(--control-radius); color: var(--ink-muted); }
+#new-paper-session:hover { background: var(--hover); color: var(--ink); }
 #paper-sessions[hidden] + #new-paper-session { margin-left: auto; }
 #chat-close { margin-left: 0; }
 
