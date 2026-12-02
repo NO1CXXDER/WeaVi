@@ -905,7 +905,13 @@ function applyNodeTool(tool, id) {
   if (tool === 'node-pen') {
     return openNodeNote(id);
   }
-  return selectNode(id);
+  const node = graph.nodes.find(item => item.id === id);
+  if (!node) return;
+  clearDetail();
+  resetSourceWidth();
+  highlightedId = id;
+  renderGraphSelection();
+  return openNodeChat(node);
 }
 function endDrag() {
   clearTimeout(injectionHover);
