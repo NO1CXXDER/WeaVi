@@ -213,7 +213,8 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
   border-radius: 3px; padding: 5px 8px;
 }
 #document-sort { font-size: 12px; }
-.document-library > summary, #document-sort { font-weight: 700; }
+#document-sort { font-weight: 700; }
+#library > details.library-group > summary { font-size: 15px; font-weight: 800; color: var(--ink); }
 #project-destination, #session-document { width: 100%; }
 #session-upload { margin-right: auto; }
 .project-sessions { margin: 0 0 4px 14px; padding-left: 6px; border-left: 1px solid var(--line); }
