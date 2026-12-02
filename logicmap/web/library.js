@@ -239,7 +239,10 @@ export function createLibrary({request, refresh, openDocument, openSession, newS
     }
     if (editor !== active) return;
     dialog.close();
-    if (reveal) expanded.add(reveal);
+    if (reveal) {
+      expanded.add(reveal);
+      showProjects(true);
+    }
     if (mode === 'delete') expanded.delete(target.projectId);
     try {
       await refresh();
@@ -248,6 +251,11 @@ export function createLibrary({request, refresh, openDocument, openSession, newS
     }
   }
 
+  function showProjects(open) {
+    el('project-list').hidden = !open;
+    el('projects-toggle').setAttribute('aria-expanded', String(open));
+  }
+  el('projects-toggle').addEventListener('click', () => showProjects(el('project-list').hidden));
   el('project-new').addEventListener('click', () => edit('create'));
   el('project-delete').addEventListener('click', () => edit('delete', editor.target));
   el('library-cancel').addEventListener('click', () => dialog.close());

@@ -90,10 +90,10 @@ h1, h2, h3 { font-family: "SF Pro Display", -apple-system, BlinkMacSystemFont, I
 #account { margin-top: auto; }
 .panel-icon, .compose-icon, .key-icon { display: inline-block; position: relative; }
 .panel-icon {
-  width: 21px; height: 17px; border: 2px solid currentColor; border-radius: 4px;
+  width: 22px; height: 19px; border: 2px solid currentColor; border-radius: 5px;
 }
 .panel-icon::before {
-  content: ""; position: absolute; left: 6px; height: 100%; border-left: 2px solid currentColor;
+  content: ""; position: absolute; left: 3px; top: 3px; bottom: 3px; width: 2px; border-radius: 2px; background: currentColor;
 }
 .compose-icon { width: 18px; height: 18px; border: 2px solid currentColor; border-radius: 4px; }
 .compose-icon::after {
@@ -177,6 +177,16 @@ h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowra
 }
 .library-heading { justify-content: space-between; padding: 0 4px 4px; }
 .library-heading h2 { font-size: 13px; color: var(--ink-muted); font-weight: 600; }
+#projects-toggle {
+  display: inline-flex; align-items: center; gap: 9px; min-height: 32px;
+  padding: 0 4px; background: transparent; color: inherit; font: inherit; font-size: 15px;
+}
+#projects-toggle::after {
+  content: ""; width: 7px; height: 7px; border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg);
+}
+#projects-toggle[aria-expanded="true"]::after { transform: translateY(-2px) rotate(45deg); }
+
 .library-action {
   display: grid; place-items: center; width: 30px; height: 30px; flex: none;
   padding: 0; border-radius: 3px; color: var(--ink-muted); font-size: 16px;
