@@ -49,6 +49,7 @@ let nodeSession = null;
 let injectionRequest = 0;
 const lastSessionKey = 'lovis.active-session';
 let documentId = null;
+const selectedLayers = new Set();
 let job = null;
 let graph = emptyGraph();
 let graphView;
@@ -184,7 +185,42 @@ el('diagram-open').addEventListener('click', async () => {
   }
 });
 
+function renderMapLayers() {
+  const levels = el('map-layers');
+  levels.hidden = !graphView?.available || !graph.nodes.length;
+  for (const level of selectedLayers) {
+    if (!graph.nodes.some(node => node.level === level)) selectedLayers.delete(level);
+  }
+  const all = selectedLayers.size === 0;
+  graphView?.setLayers(all ? [1, 2, 3] : [...selectedLayers]);
+  const ids = new Set(graph.nodes.filter(node => all || selectedLayers.has(node.level)).map(node => node.id));
+  const edges = graph.edges.filter(edge => ids.has(edge.from) && ids.has(edge.to));
+  el('graph-stats').textContent = graph.nodes.length ? '노드 ' + ids.size + ' · 관계 ' + edges.length : '';
+  for (const button of levels.querySelectorAll('button')) {
+    const level = Number(button.dataset.level);
+    const count = level ? graph.nodes.filter(node => node.level === level).length : graph.nodes.length;
+    button.disabled = !count;
+    button.setAttribute('aria-pressed', String(level ? selectedLayers.has(level) : all));
+    const role = graph.layerNames?.[level - 1] ?? ['주장', '가정·정의', '근거·방법·한계'][level - 1];
+    button.title = (role ? button.textContent + ' · ' + role : '전체') + ' · 노드 ' + count + '개';
+  }
+}
+
+el('map-layers').addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  const level = Number(button.dataset.level);
+  if (!level) selectedLayers.clear();
+  else if (selectedLayers.has(level)) selectedLayers.delete(level);
+  else selectedLayers.add(level);
+  if (selectedLayers.size && !graph.nodes.some(node => node.id === highlightedId && selectedLayers.has(node.level))) {
+    highlightedId = null;
+  }
+  renderGraphSelection();
+});
+
 function renderGraphSelection() {
+  renderMapLayers();
   graphView?.select(highlightedId);
   el('map-orbit').parentElement.hidden = !graph.nodes.length;
   const inspecting = Boolean(selectedId);
@@ -280,6 +316,7 @@ function resetView(id, session = null) {
   viewRequest.abort();
   viewRequest = new AbortController();
   documentId = id;
+  selectedLayers.clear();
   graphVersion = '';
   job = null;
   graph = emptyGraph();
@@ -354,7 +391,6 @@ async function syncDocument(doc) {
     graphView?.setData(graph);
     el('paper-profile').hidden = false;
     el('paper-profile').textContent = graph.typeName ?? '유형 선택';
-    el('graph-stats').textContent = '노드 ' + graph.nodes.length + ' · 관계 ' + graph.edges.length;
     message('graph-message', graph.nodes.length ? '' : pending ? '논리 지도를 분석하고 있어요.' : doc.draftRevision != null ? '첫 주장을 추가해 논문 작성을 시작하세요.' : '표시할 노드가 없습니다.');
     renderGraphSelection();
   } catch (error) {

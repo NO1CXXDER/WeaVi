@@ -103,6 +103,12 @@
                   ><b>3D 논리 지도</b><button id="paper-profile" type="button" class="quiet" title="논문 유형 변경" hidden>유형 선택</button><small id="graph-stats"></small>
                   <label class="switch-label"><input type="checkbox" id="map-orbit" /><span class="switch" aria-hidden="true"></span>자동 회전</label>
                 </div>
+                <div id="map-layers" role="group" aria-label="표시할 지도 층" hidden>
+                  <button type="button" data-level="0">전체</button>
+                  <button type="button" data-level="1">상층</button>
+                  <button type="button" data-level="2">중층</button>
+                  <button type="button" data-level="3">하층</button>
+                </div>
                 <div id="start-actions" hidden><h2>논문 분석</h2><button class="quiet" hidden id="first-draft">논문 작성하기</button><button class="primary" id="first-upload">논문 업로드</button></div>
                 <p id="graph-message" class="graph-message" role="status"></p>
                 <button id="draft-add" class="quiet" hidden>＋ 주장·근거 추가</button>
