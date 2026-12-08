@@ -307,6 +307,37 @@ def rename_project(directory: Path, project_id: str, name: str) -> dict:
         return dict(row)
 
 
+class DocumentBusyError(Exception):
+    """The worker is currently using this paper."""
+
+
+def delete_document(directory: Path, document_id: str) -> None:
+    with closing(_connect(directory)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("""SELECT stored_path FROM documents WHERE id=? AND type IN ('pdf','md','txt')
+                            AND NOT EXISTS (SELECT 1 FROM drafts WHERE document_id=documents.id)""",
+                         (document_id,)).fetchone()
+        if row is None:
+            raise KeyError(document_id)
+        if db.execute("""SELECT 1 FROM jobs WHERE document_id=? AND state IN ('parsing','extracting')
+                         UNION ALL SELECT 1 FROM questions WHERE document_id=? AND state='running'""",
+                      (document_id, document_id)).fetchone():
+            raise DocumentBusyError()
+        db.execute("""DELETE FROM node_sessions WHERE session_id IN
+                      (SELECT id FROM sessions WHERE document_id=?)""", (document_id,))
+        for table in ("questions", "sessions", "logic_nodes", "document_pages", "jobs"):
+            db.execute(f"DELETE FROM {table} WHERE document_id=?", (document_id,))
+        db.execute("DELETE FROM documents WHERE id=?", (document_id,))
+        original = directory / row["stored_path"]
+        pending = original.with_name(f".{original.name}.pending")
+        # Startup recovery removes both links if interrupted after the commit.
+        if original.exists() and not pending.exists():
+            pending.hardlink_to(original)
+        db.commit()
+        original.unlink(missing_ok=True)
+        pending.unlink(missing_ok=True)
+
+
 def delete_project(directory: Path, project_id: str) -> None:
     with closing(_connect(directory)) as connection, connection:
         if not connection.execute("DELETE FROM projects WHERE id = ?", (project_id,)).rowcount:

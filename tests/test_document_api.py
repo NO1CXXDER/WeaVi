@@ -49,6 +49,16 @@ class DocumentApiTests(unittest.TestCase):
             "/api/documents", files={"file": (filename, data, content_type)}, headers=headers
         )
 
+    def test_delete_removes_only_selected_upload(self):
+        paper, other = [self.upload("paper.txt", text, "text/plain").json()["documentId"]
+                        for text in (b"First paper", b"Second paper")]
+        url = "/api/documents/" + paper
+        self.assertEqual(self.client.delete(url).status_code, 401)
+        self.assertEqual(self.client.delete(url, headers=AUTH).status_code, 204)
+        self.assertEqual(self.client.delete(url, headers=AUTH).status_code, 404)
+        self.assertEqual([path.name for path in (self.directory / "uploads").iterdir()], [other])
+        self.assertEqual([row["documentId"] for row in self.client.get("/api/documents", headers=AUTH).json()], [other])
+
     def test_uploaded_files_and_jobs_survive_reopening(self):
         expected = {}
         for name, data, media_type in [

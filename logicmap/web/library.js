@@ -88,7 +88,26 @@ export function createLibrary({request, refresh, openDocument, openSession, newS
     const create = action('session-new', doc.title + '에서 새 대화', () => newSession(doc));
     create.textContent = '+';
     create.dataset.documentId = doc.documentId;
-    row.append(toggle, item, create);
+    const remove = control('library-action paper-delete', '', async () => {
+      if (!requireLogin() || !window.confirm('「' + doc.title + '」을 삭제할까요? 논문 원본과 분석 지도, 관련 대화가 함께 삭제됩니다.')) return;
+      remove.disabled = true;
+      const feedback = el('library-feedback');
+      feedback.textContent = '';
+      try {
+        await request('/documents/' + encodeURIComponent(doc.documentId), {method: 'DELETE'});
+        expanded.delete(doc.documentId);
+        await refresh();
+      } catch (error) {
+        feedback.textContent = displayError(error);
+      } finally {
+        remove.disabled = false;
+      }
+    });
+    remove.dataset.documentId = doc.documentId;
+    remove.title = doc.title + ' 삭제';
+    remove.setAttribute('aria-label', remove.title);
+    remove.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M5 6l1.2 14a1 1 0 0 0 1 1h9.6a1 1 0 0 0 1-1L19 6M10 10v7m4-7v7"/></svg>';
+    row.append(toggle, item, create, remove);
     children.append(...conversations.map(session => sessionRow(session,
       session.isDefault && session.title === doc.title ? '기본 대화' : session.title)));
     if (!conversations.length) children.append(span('library-empty', '대화 없음'));

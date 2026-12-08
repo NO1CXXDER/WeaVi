@@ -25,7 +25,7 @@ from .graph_store import get_graph, get_node, retry_job
 from .paper_types import PROFILES, recommend
 from .parsing import InvalidUpload, ParseFailure, parse_upload
 from .storage import (
-    check_storage, create_project, data_directory, delete_project, get_job, get_note, initialize_storage,
+    check_storage, create_project, data_directory, delete_document, DocumentBusyError, delete_project, get_job, get_note, initialize_storage,
     list_documents, list_projects, move_document, read_node_note, save_node_note, register_upload, rename_project, save_note,
 )
 
@@ -304,6 +304,17 @@ def remove_project(request: Request, project_id: str) -> Response:
         delete_project(request.app.state.data_dir, project_id)
     except KeyError as error:
         raise HTTPException(404, "Unknown project.") from error
+    return Response(status_code=204)
+
+
+@api.delete("/documents/{document_id}", status_code=204, response_class=Response)
+def remove_document(request: Request, document_id: str) -> Response:
+    try:
+        delete_document(request.app.state.data_dir, document_id)
+    except KeyError as error:
+        raise HTTPException(404, "논문을 찾을 수 없습니다.") from error
+    except DocumentBusyError as error:
+        raise HTTPException(409, "분석이나 답변 생성이 끝난 뒤 삭제할 수 있습니다.") from error
     return Response(status_code=204)
 
 
