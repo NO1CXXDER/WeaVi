@@ -4,7 +4,14 @@ services:
       secrets:
         - build_ca
   worker:
+    # Cloud updates the proxy alias when the environment is resumed.
+    environment:
+      HTTP_PROXY: ${HTTP_PROXY:-http://proxy:8080}
+      http_proxy: ${HTTP_PROXY:-http://proxy:8080}
+      HTTPS_PROXY: ${HTTPS_PROXY:-http://proxy:8080}
+      https_proxy: ${HTTPS_PROXY:-http://proxy:8080}
     volumes:
+      - /etc/hosts:/etc/hosts:ro
       - /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro
 secrets:
   build_ca:
