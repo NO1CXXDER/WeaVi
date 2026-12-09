@@ -17,6 +17,8 @@ export COMPOSE_FILE=compose.yaml:compose.cloud.yaml
 docker compose up -d --build --wait api
 ```
 
+클라우드 워커는 호스트의 프록시 URL과 읽기 전용 `/etc/hosts`를 사용한다. 기본 URL은 `http://proxy:8080`이며, 재개된 환경에서 `proxy`의 현재 주소를 조회한다. 과거 설정으로 생성된 워커에 처음 적용할 때는 진행 중인 분석·질문이 완료된 후 위의 `COMPOSE_FILE` 설정으로 `docker compose up -d --no-deps worker`를 실행한다. 문서와 로그인 정보는 기존 볼륨에 유지된다.
+
 정상 응답은 `{"status":"ready"}`다. SQLite DB는 `/data/logicmap.sqlite3`, 업로드 원본 디렉터리는 `/data/uploads`다. API와 추출 워커가 같은 볼륨 `logicmap_data`를 사용한다. 두 서비스는 시작할 때 기존 문서를 보존하며 DB 스키마를 초기화한다. 같은 Docker 호스트에서 `docker compose down` 후 `docker compose up -d --wait api`로 다시 시작한다. `down -v`는 데이터를 담은 볼륨도 삭제한다.
 
 ### PDF 한 편으로 실제 추출 확인
